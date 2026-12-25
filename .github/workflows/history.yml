@@ -96,6 +96,16 @@ jobs:
           for product,days in p["days"].items():
               for valid_key,day in days.items():
                   valid = datetime.fromisoformat(valid_key.replace("Z","+00:00"))
+                  for source_key in ("analysisOps","rtmaOps"):
+                      a=day.get(source_key)
+                      if a is None:continue
+                      expected_hours=13 if product=="mint" else 12
+                      assert a["meta"]["windowType"]=="operational_local_standard_time"
+                      assert a["meta"]["periodHours"]==expected_hours
+                      assert a["meta"]["hourlySamples"]==expected_hours+1
+                      assert len(a["values"])==len(p["points"])
+                      print("Validated operational",product,valid_key,source_key,
+                            a["meta"]["startUtc"],a["meta"]["endUtc"])
                   for key,hours in (("analysis",12),("rtma",12),
                                     ("analysis18",18),("rtma18",18)):
                       a = day.get(key)
