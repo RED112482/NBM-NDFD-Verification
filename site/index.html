@@ -133,7 +133,7 @@ select{width:100%;max-width:100%}
  </details>
 </section>
 <section class="panel visual">
- <div class="top"><div><h2 id="graphTitle">Forecast Evolution</h2><div class="meta">All series are matched to the same valid date/time</div></div></div>
+ <div class="top"><div><h2 id="graphTitle">Forecast Evolution</h2><div class="meta">All guidance shares the selected operational verifying extreme; QMD forecast windows remain 18h</div></div></div>
  <div class="graph-options">
  <div class="segment"><button data-chartmode="lead" class="active">Single date · Multiple leads</button><button data-chartmode="daily">Multiple dates · Fixed lead</button></div>
  <div class="segment"><button data-metric="mean" class="active">Mean °F</button><button data-metric="mae">MAE °F</button><button data-metric="bias">Bias °F</button><button data-metric="brier" style="display:none">Brier score</button></div>
@@ -560,11 +560,11 @@ function renderMap(){
   analysisOnly?'WFO MOB · Hourly-derived NOAA analysis extrema':'WFO MOB · NOAA gridded forecast',12,h-12);
  mapRender={V,points,vals,canvas,n};
  $('mapTitle').textContent=(S.product==='mint'?'MinT':S.product==='pop'?'PoP12':'MaxT')+' • '+
- (analysisOnly?(S.analysisSource==='analysis'?'URMA':'RTMA')+(S.product==='pop'?' QPE: Yes/No':' analysis ('+(isQmd(S.source)?18:12)+'h)'):
+ (analysisOnly?(S.analysisSource==='analysis'?'URMA':'RTMA')+(S.product==='pop'?' QPE: Yes/No':' operational analysis ('+operationalWindowName()+')'):
  sourceName()+(error?(S.product==='pop'?' · Brier error vs URMA':' − '+(S.analysisSource==='analysis'?'URMA':'RTMA')):''));
  $('mapMeta').textContent='FORECAST DAY '+forecastDayLabel(S.date).toUpperCase()+
  ' · VALID '+(displayed?.meta?.validUtc?UTC(displayed.meta.validUtc):(S.date?UTC(S.date):'—'))+
- (analysisOnly?(S.product==='pop'?' · Observed ≥0.01 inch in 12h':' · Actual hourly-derived '+(isQmd(S.source)?18:12)+'h extrema'):' · Historical snapshot −'+S.lead+'h')+
+ (analysisOnly?(S.product==='pop'?' · Observed ≥0.01 inch in 12h':' · Hourly-derived operational '+operationalWindowName()+' extrema'):' · Historical snapshot −'+S.lead+'h')+
  ' · '+S.scope.toUpperCase()+' · '+n+' grid samples'+(error?(S.product==='pop'?' · Point Brier vs URMA':' · Forecast − '+(S.analysisSource==='analysis'?'URMA':'RTMA')):'');
  renderScale(error);
 }
@@ -834,7 +834,7 @@ function renderGraph(rebuildRanking=true){
     g.beginPath();g.arc(x,y,4,0,2*Math.PI);g.fillStyle=color;g.fill();
     graphHits.push({x,y,src:'analysis'+a.hours,date:dates[i],lead:leads[i],
       value:a.values[i],mae:null,tier:a.hours===0?'Selected operational verifying analysis':'18h native QMD analysis (display only)',
-      metric:'mean',periodHours:a.hours,analysis:true});
+      metric:'mean',periodHours:a.hours===0?(S.product==='mint'?13:12):18,analysis:true});
    }
    g.restore();
   }
@@ -1097,9 +1097,9 @@ function update(){
  if(!layer&&S.mapmode!=='analysis')errors.push(sourceName()+' is not available for this valid date and selected lead. No synthetic values are plotted.');
  if(S.mapmode==='analysis'&&!truth)errors.push(pop?
   'The two complete 6h URMA QPE blocks have not both arrived for this 12h period.':
-  'No complete '+(isQmd(S.source)?18:12)+'h '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' analysis available for this date.');
+  'No complete operational '+operationalWindowName()+' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' analysis available for this date.');
  if(S.mapmode==='error'&&!comparison(currentRecord(),S.lead,S.source)?.values)errors.push('Forecast − selected analysis is unavailable for this date/lead.');
- if(S.metric!=='mean'&&!truth)errors.push('MAE and bias need the selected period-matched URMA or RTMA analysis.');
+ if(S.metric!=='mean'&&!truth)errors.push('MAE and bias need the complete selected operational URMA or RTMA analysis.');
  if(!pop&&S.analysisSource==='analysis'&&!truth&&currentRecord()?.rtmaOps){
   errors.push('Operational URMA '+operationalWindowName()+' window is incomplete in this archive; the matching RTMA is available. Select RTMA to verify now.');
  }
@@ -1162,7 +1162,7 @@ gc.addEventListener('pointermove',e=>{
  const q=h.q,score=q.analysis?' · Reference (not ranked)':
  S.product==='pop'?(finite(q.mae)?' · Brier '+q.mae.toFixed(4):' · QPE not yet verified'):
  finite(q.mae)?' · '+q.periodHours+'h grid MAE '+q.mae.toFixed(1)+'°F':' · No period-matched analysis';
- tip.textContent=(q.analysis?(S.product==='pop'?'URMA observed precipitation coverage':q.periodHours+'h URMA/RTMA analysis'):srcTitle(q.src))+' | Valid '+(q.date?UTC(q.date):'—')+
+ tip.textContent=(q.analysis?(S.product==='pop'?'URMA observed precipitation coverage':q.tier+' ('+(S.analysisSource==='analysis'?'URMA':'RTMA')+')'):srcTitle(q.src))+' | Valid '+(q.date?UTC(q.date):'—')+
  ' | −'+q.lead+'h | '+q.metric.toUpperCase()+' '+q.value.toFixed(1)+
  (S.product==='pop'?(q.metric==='brier'?'':q.metric==='bias'?'pp':'%'):'°F')+' | '+q.tier+(S.product==='pop'&&q.metric==='brier'?' · lower is better':score);
  tip.style.display='block';tip.style.left=Math.max(4,Math.min(rect.width-275,x+12))+'px';
