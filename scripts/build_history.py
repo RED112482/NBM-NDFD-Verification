@@ -344,9 +344,60 @@ def analysis_extrema(source, valid, product, points, hourly_cache, hours=12):
     }
 
 
+def operational_extrema(source, valid, product, points, hourly_cache):
+    """Use the NDFD *local-standard-time* operational verification slot.
+
+    For the MOB Central Standard Time reference used by this explorer:
+      MinT valid 12Z -> 01Z–14Z (7 PM–8 AM CST; 13 elapsed hours)
+      MaxT valid 00Z -> 13Z–01Z (7 AM–7 PM CST; 12 elapsed hours)
+
+    The exact hourly extrema are derived from 14/13 real NOAA 2m analyses.
+    This common observed interval permits a transparent side-by-side
+    comparison. It does NOT convert the native 18h QMD forecasts into
+    13h/12h forecasts; their incompatible forecast windows remain labeled.
+    """
+    if product == "mint":
+        start = valid - timedelta(hours=11)
+        end = valid + timedelta(hours=2)
+    else:
+        start = valid - timedelta(hours=11)
+        end = valid + timedelta(hours=1)
+    hours=int((end-start).total_seconds()/3600)
+    times=[start+timedelta(hours=i) for i in range(hours+1)]
+    rows=[hourly_cache.get((source,t)) for t in times]
+    if any(row is None for row in rows):
+        missing=[iso(t) for t,row in zip(times,rows) if row is None]
+        print("INCOMPLETE OPERATIONAL ANALYSIS",source,product,
+              iso(valid),"missing",missing,flush=True)
+        return None
+    arr=np.asarray([[np.nan if x is None else x for x in row]
+                    for row in rows],dtype=float)
+    good=np.all(np.isfinite(arr),axis=0)
+    extreme=np.min(arr,axis=0) if product=="mint" else np.max(arr,axis=0)
+    values=[round(float(v),1) if keep else None for v,keep in zip(extreme,good)]
+    if not any(v is not None for v in values):
+        return None
+    return {
+        "values":values,
+        "stats":{scope:stats(values,points,scope) for scope in ("land","marine","both")},
+        "meta":{
+            "source":f"{source.upper()} hourly 2m operational extrema",
+            "validUtc":iso(valid),"startUtc":iso(start),"endUtc":iso(end),
+            "periodHours":hours,"hourlySamples":len(times),
+            "windowType":"operational_local_standard_time",
+            "analysisMethod":"all-hourly-derived-extrema",
+            "verificationNote":(
+                f"Shared operational {iso(start)} to {iso(end)} reference "
+                f"from {len(times)} actual hourly analyses. QMD forecasts "
+                f"retain their native 18h periods and are not equivalent-period forecasts."
+            )
+        }
+    }
+
+
 def load_hourly_cache(targets, points):
     stamps = sorted({valid + timedelta(hours=h) for valid in targets
-                     for h in range(-12,7)})
+                     for h in range(-12,9)})
     cache={}
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures={pool.submit(read_analysis_hour,src,stamp,points):(src,stamp)
@@ -379,7 +430,7 @@ def run():
       "errors":[],"audit":[],"method":{
           "nbm":"Operational pairing: 00Z NDFD reference -> preceding 13Z NBM, 12Z NDFD reference -> preceding 01Z NBM. Actual NBM forecast age = NDFD lead + 11h.",
           "ndfd":"Historical NWS WMO archive, last issuance at/before reference time.",
-          "verification":"NDFD/NBM core: 12h extrema ending at 12Z/00Z. QMD percentiles: 18h extrema ending at 18Z/06Z; scored against separate 18h URMA/RTMA derived truth. All analysis requires complete hourly 2m coverage.",
+          "verification":"Common operational truth for MinT: 01-14Z (13h); MaxT: 13-01Z (12h). NOAA hourly URMA/RTMA 2m extremes. Retain native 12h NDFD/NBM and 18h QMD windows as separate references; QMD/common skill exploratory.",
           "percentiles":"QMD 00/06/12/18Z source cycles must be available before reference. 18h QMD is not verified using 12h URMA."
        }
     }
@@ -397,7 +448,7 @@ def run():
                            12 if product=="mint" else 0,tzinfo=timezone.utc)
             key=iso(valid)
             print("HISTORY",product,key,flush=True)
-            block={"validUtc":key,"analysis":None,"rtma":None,"analysis18":None,"rtma18":None,"leads":{}}
+            block={"validUtc":key,"analysis":None,"rtma":None,"analysis18":None,"rtma18":None,"analysisOps":None,"rtmaOps":None,"leads":{}}
             for source, field12, field18 in (
                 ("urma","analysis","analysis18"),
                 ("rtma","rtma","rtma18")
@@ -409,6 +460,14 @@ def run():
                     except Exception as exc:
                         history["errors"].append(
                             f"{product} {key} {source.upper()} {hours}h: {type(exc).__name__}: {exc}")
+            for source,field in (("urma","analysisOps"),("rtma","rtmaOps")):
+                try:
+                    block[field]=operational_extrema(
+                        source,valid,product,points,hourly_cache)
+                except Exception as exc:
+                    history["errors"].append(
+                        f"{product} {key} {source.upper()} operational: "
+                        f"{type(exc).__name__}: {exc}")
             for lead in LEADS:
                 # NDFD release/reference at -12/-24/-36/-48/-60h.
                 # Pair to last operational 13Z/01Z NBM run before that
