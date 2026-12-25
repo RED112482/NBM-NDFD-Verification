@@ -205,7 +205,12 @@ function analysisFor(day=currentRecord(),src=S.source,referenceSource=S.analysis
  // The selected analysis is ALWAYS the same operational verifying window
  // for all seven forecast products. QMD remains an 18h native forecast,
  // explicitly disclosed as an exploratory cross-window comparison.
- return operationalReference(day,referenceSource);
+ return operationalReference(day,referenceSource)||nativeReference(day,src,referenceSource);
+}
+function referenceStatus(day=currentRecord(),source=S.analysisSource){
+ if(!day)return 'No archived analysis';
+ if(operationalReference(day,source))return 'Operational '+operationalWindowName();
+ return 'Temporary legacy 12h deterministic / 18h QMD reference (operational archive rebuild pending)';
 }
 function layerFor(day,lead,src){
  const slot=day?.leads?.[String(lead)];
@@ -222,7 +227,7 @@ function selectedLayer(slot=currentSlot()){
 // Raw values never change; reference choice only changes error statistics.
 const comparisonCache=new Map();
 function comparisonAgainst(day,lead,src,referenceSource=S.analysisSource){
- const cacheKey=[S.product,day?.validUtc,lead,src,referenceSource,'ops-v2'].join('|');
+ const cacheKey=[S.product,day?.validUtc,lead,src,referenceSource,'ops-v3-fallback'].join('|');
  if(comparisonCache.has(cacheKey))return comparisonCache.get(cacheKey);
  const field=layerFor(day,lead,src),truth=analysisFor(day,src,referenceSource);
  if(!field?.values||!truth?.values||field.values.length!==truth.values.length)return null;
@@ -244,9 +249,15 @@ function comparisonAgainst(day,lead,src,referenceSource=S.analysisSource){
   const expectedValid=new Date(day.validUtc).getTime()+(isQmd(src)?6*3600000:0);
   if(new Date(field.meta.validUtc).getTime()!==expectedValid)return null;
  }
- if(truth.meta?.windowType!=='operational_local_standard_time')return null;
- const expectedHours=S.product==='mint'?13:12;
+ const operational=truth.meta?.windowType==='operational_local_standard_time';
+ const expectedHours=operational?(S.product==='mint'?13:12):forecastWindow;
+ // Legacy analysis fallback is only accepted for its native 12h/18h
+ // forecast period, never mislabeled as the 01–14Z / 13–01Z reference.
  if(truth.meta?.periodHours!==expectedHours)return null;
+ if(!operational){
+  const targetEnd=new Date(day.validUtc).getTime()+(isQmd(src)?6*3600000:0);
+  if(new Date(truth.meta?.endUtc||truth.meta?.validUtc).getTime()!==targetEnd)return null;
+ }
  const values=[],by={land:[],marine:[],both:[]};
  const points=S.history?.points||S.current?.points||[];
  for(let i=0;i<field.values.length;i++){
@@ -263,7 +274,8 @@ function comparisonAgainst(day,lead,src,referenceSource=S.analysisSource){
     bias:arr.reduce((a,b)=>a+b,0)/n,n}:null;
  }
  const result={values,stats,periodHours:expectedHours,nativePeriodHours:forecastWindow,
-   exploratory:isQmd(src),referenceSource,forecast:field,truth};
+   exploratory:operational&&isQmd(src),legacyFallback:!operational,
+   referenceSource,forecast:field,truth};
  comparisonCache.set(cacheKey,result);return result;
 }
 function comparison(day,lead,src){
@@ -770,8 +782,10 @@ function renderGraph(rebuildRanking=true){
  const selectedDay=days?.[S.date];
  const truth12=analysisFor(selectedDay,'ndfd')?.stats?.[S.scope]?.mean;
  const truth18=nativeReference(selectedDay,'50')?.stats?.[S.scope]?.mean;
- $('rankWarning').textContent='All sources scored against the SAME '+operationalWindowName()+
-  ' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' extreme. NDFD/NBM core forecasts are native 12h; QMD percentiles are native 18h and are exploratory cross-window comparisons. 0°F MAE green, 5°F yellow, ≥10°F red. Reference mean: '+
+ $('rankWarning').textContent=referenceStatus(selectedDay)+'. '+
+  (operationalReference(selectedDay)?'All sources scored against the SAME '+operationalWindowName(): 
+    'Legacy reference is 12h for deterministic and 18h for QMD; combined ranks are exploratory. ')+
+  ' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' extrema. NDFD/NBM core forecasts are native 12h; QMD percentiles are native 18h and any cross-window comparison is exploratory. 0°F MAE green, 5°F yellow, ≥10°F red. Reference mean: '+
   (finite(truth12)?truth12.toFixed(1)+'°F':'unavailable')+
   '. QMD 18h native reference mean (display only): '+(finite(truth18)?truth18.toFixed(1)+'°F':'unavailable')+'.';
  if(eligible.length){
@@ -871,7 +885,7 @@ function renderGraph(rebuildRanking=true){
  $('graphTitle').textContent=S.chartmode==='lead'?'Single valid date · Multiple forecast leads':
   'Multiple valid dates · Fixed forecast lead (−'+S.lead+'h)';
  $('graphHint').textContent='Highlighted: '+srcTitle(focusedGuidance())+' (click ranking to lock) · '+S.metric.toUpperCase()+' · '+series.filter(x=>x.values.some(finite)).length+
- ' sources · Common '+operationalWindowName()+' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' reference (18h QMD forecast windows remain exploratory)';
+ ' sources · '+referenceStatus(days?.[S.date])+' · '+(S.analysisSource==='analysis'?'URMA':'RTMA');
  $('graphTooltip').style.display='none';
 }
 function populateLeadAudit(){
@@ -959,11 +973,12 @@ function populateAnalysisComparison(){
  const rt=operationalReference(day,'rtma');
  const refStat=name=>operationalReference(day,name)?.stats?.[S.scope]?.mean;
  const mean=s=>finite(s)?s.toFixed(1)+'°F':'pending';
- note.textContent='Verification window: '+operationalWindowName()+
-  ' · Shared URMA mean '+mean(refStat('analysis'))+
-  ' · Shared RTMA mean '+mean(refStat('rtma'))+
-  '. Each MAE/bias is calculated from individual matched grid points, not differences between area means.'+
-  ' QMD forecasts retain an 18h native window and are exploratory when compared to this operational extreme.';
+ note.textContent='Verification window: '+referenceStatus(day)+
+  ' · URMA mean '+mean(refStat('analysis')??nativeReference(day,'ndfd','analysis')?.stats?.[S.scope]?.mean)+
+  ' · RTMA mean '+mean(refStat('rtma')??nativeReference(day,'ndfd','rtma')?.stats?.[S.scope]?.mean)+
+  '. Each MAE/bias comes from individual matched grid points, not the difference of area means.'+
+  (operationalReference(day)?' QMD 18h forecasts compared to this operational extreme are exploratory.':
+   ' Temporary fallback: deterministic uses 12h and QMD uses 18h matching analyses until the operational archive finishes.');
  const sources=['ndfd','det','10','25','50','75','90'];
  const fmt=v=>finite(v)?v.toFixed(2)+'°F':'—';
  const headers=$('analysisCompareTable').querySelectorAll('thead th');
@@ -1043,10 +1058,11 @@ function populateStats(){
   m.actualWindowStartUtc&&m.actualWindowEndUtc?'Actual GRIB minimum/maximum interval '+UTC(m.actualWindowStartUtc)+' to '+UTC(m.actualWindowEndUtc):'',
 
   m.stepRange?'Forecast interval '+m.stepRange:'',
-  pair?'Shared operational '+operationalWindowName()+' verification'+(pair.exploratory?' (18h QMD forecast — exploratory cross-window)':''):'VERIFICATION UNAVAILABLE: selected operational URMA/RTMA analysis missing',
+  pair?(pair.legacyFallback?'Temporary legacy '+pair.periodHours+'h analysis; operational archive pending':
+ 'Shared operational '+operationalWindowName()+' verification'+(pair.exploratory?' (18h QMD forecast — exploratory cross-window)':'')):'VERIFICATION UNAVAILABLE: selected URMA/RTMA analysis missing',
   truth?'Analysis '+UTC(truth.meta.startUtc)+' to '+UTC(truth.meta.endUtc)+' ('+truth.meta.hourlySamples+' hourly 2m fields)':'No complete operational analysis',
   m.verificationNote||'',
-  'All seven forecasts are compared with the same operational analysis extreme; QMD native 18h guidance does not share the operational forecast period and its cross-window rank is exploratory.'
+  'When operational analysis is available, all forecasts use the same verifying extrema; 18h QMD remains exploratory. Until then native-period 12h/18h verification is used and labeled temporary.'
  ].filter(Boolean).join('  •  ');
 }
 function update(){
@@ -1100,7 +1116,8 @@ function update(){
   'No complete operational '+operationalWindowName()+' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' analysis available for this date.');
  if(S.mapmode==='error'&&!comparison(currentRecord(),S.lead,S.source)?.values)errors.push('Forecast − selected analysis is unavailable for this date/lead.');
  if(S.metric!=='mean'&&!truth)errors.push('MAE and bias need the complete selected operational URMA or RTMA analysis.');
- if(!pop&&S.analysisSource==='analysis'&&!truth&&currentRecord()?.rtmaOps){
+ if(!pop&&S.analysisSource==='analysis'&&!truth&&(
+   currentRecord()?.rtmaOps||currentRecord()?.rtma)){
   errors.push('Operational URMA '+operationalWindowName()+' window is incomplete in this archive; the matching RTMA is available. Select RTMA to verify now.');
  }
  if(!pop&&['mint','maxt'].includes(S.product)&&currentRecord()&&
@@ -1111,7 +1128,7 @@ function update(){
  }
  const pair=comparison(currentRecord(),S.lead,S.source);
  $('comparisonText').textContent=pop?'PoP12: probability forecast vs URMA observed ≥0.01 inch in 12h': 'Δ°F = '+sourceName()+' − '+(S.analysisSource==='analysis'?'URMA':'RTMA')+
-  ' · '+(pair?'Operational '+operationalWindowName()+' reference':'Operational reference unavailable');
+  ' · '+(pair?pair.legacyFallback?'Legacy '+pair.periodHours+'h matching analysis':'Operational '+operationalWindowName()+' reference':'No matching analysis available');
  if(!pair&&layer&&currentRecord()&&S.mapmode==='error')errors.push('Selected operational '+operationalWindowName()+' URMA/RTMA analysis unavailable or forecast metadata failed validation. No error or ranking will be invented.');
  const valid=S.date?new Date(S.date):null,reference=slot?.ndfdReferenceUtc?new Date(slot.ndfdReferenceUtc):null;
  const utcFmt=d=>d?d.toLocaleString('en-US',{timeZone:'UTC',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+'Z':'—';
