@@ -175,12 +175,24 @@ function currentRecord(){return currentDays()?.[S.date]||null}
 function currentSlot(){return currentRecord()?.leads?.[String(S.lead)]||null}
 function currentForward(){return S.product==='pop'?null:S.current?.products?.[S.product]?.[S.date]||null}
 const isQmd=src=>S.product!=='pop'&&!['ndfd','det'].includes(src);
-function analysisFor(day=currentRecord(),src=S.source){
+function operationalWindowName(){
+ return S.product==='mint'?'01–14Z (13h)':'13–01Z (12h)';
+}
+function operationalReference(day,source=S.analysisSource){
+ return source==='analysis'?day?.analysisOps||null:day?.rtmaOps||null;
+}
+function nativeReference(day,src,source=S.analysisSource){
+ if(!day)return null;
+ const suffix=isQmd(src)?'18':'';
+ return source==='analysis'?day['analysis'+suffix]||null:day['rtma'+suffix]||null;
+}
+function analysisFor(day=currentRecord(),src=S.source,referenceSource=S.analysisSource){
  if(!day)return null;
  if(S.product==='pop')return day.analysis||null;
- const suffix=isQmd(src)?'18':'';
- return S.analysisSource==='analysis'?day['analysis'+suffix]||null:
-  day['rtma'+suffix]||null;
+ // The selected analysis is ALWAYS the same operational verifying window
+ // for all seven forecast products. QMD remains an 18h native forecast,
+ // explicitly disclosed as an exploratory cross-window comparison.
+ return operationalReference(day,referenceSource);
 }
 function layerFor(day,lead,src){
  const slot=day?.leads?.[String(lead)];
@@ -194,19 +206,34 @@ function selectedLayer(slot=currentSlot()){
  const run=Object.values(f.nbm||{}).find(x=>x.det)||null;
  return S.source==='det'?run?.det:run?.percentiles?.[S.source]||null;
 }
-// Compare every forecast source to the *explicitly selected* analysis.
+// Raw values never change; reference choice only changes error statistics.
 const comparisonCache=new Map();
-function comparison(day,lead,src){
- const cacheKey=[S.product,day?.validUtc,lead,src,S.analysisSource].join('|');
+function comparisonAgainst(day,lead,src,referenceSource=S.analysisSource){
+ const cacheKey=[S.product,day?.validUtc,lead,src,referenceSource,'ops-v2'].join('|');
  if(comparisonCache.has(cacheKey))return comparisonCache.get(cacheKey);
- const field=layerFor(day,lead,src),truth=analysisFor(day,src);
+ const field=layerFor(day,lead,src),truth=analysisFor(day,src,referenceSource);
  if(!field?.values||!truth?.values||field.values.length!==truth.values.length)return null;
  if(S.product==='pop'){
-  const values=field.values.map((v,i)=>finite(v)&&finite(truth.values[i])?Math.pow(v/100-truth.values[i]/100,2):null);
-  // Server supplies probability scores from original pointwise forecast/yes-no pairs.
-  const stats=field.verification||{};
-  return {values,stats,periodHours:12,forecast:field,truth};
+  const values=field.values.map((v,i)=>finite(v)&&finite(truth.values[i])?
+   Math.pow(v/100-truth.values[i]/100,2):null);
+  const result={values,stats:field.verification||{},periodHours:12,forecast:field,truth};
+  comparisonCache.set(cacheKey,result);return result;
  }
+ // Reject genuinely wrong or offset forecast grids, not a correctly
+ // dated percentile merely because its native 18h window is longer.
+ const slot=day?.leads?.[String(lead)];
+ const forecastWindow=isQmd(src)?18:12;
+ const actualWindow=field.meta?.periodHours??(
+  finite(field.meta?.startStep)&&finite(field.meta?.endStep)?
+  field.meta.endStep-field.meta.startStep:null);
+ if(actualWindow!==forecastWindow||src==='det'&&!!slot?.nbm?.validOffsetHours)return null;
+ if(field.meta?.validUtc){
+  const expectedValid=new Date(day.validUtc).getTime()+(isQmd(src)?6*3600000:0);
+  if(new Date(field.meta.validUtc).getTime()!==expectedValid)return null;
+ }
+ if(truth.meta?.windowType!=='operational_local_standard_time')return null;
+ const expectedHours=S.product==='mint'?13:12;
+ if(truth.meta?.periodHours!==expectedHours)return null;
  const values=[],by={land:[],marine:[],both:[]};
  const points=S.history?.points||S.current?.points||[];
  for(let i=0;i<field.values.length;i++){
@@ -222,20 +249,12 @@ function comparison(day,lead,src){
   stats[mode]=n?{mae:arr.reduce((a,b)=>a+Math.abs(b),0)/n,
     bias:arr.reduce((a,b)=>a+b,0)/n,n}:null;
  }
- const slot=day?.leads?.[String(lead)];
- const forecastWindow=isQmd(src)?18:12;
- const truthWindow=truth?.meta?.periodHours??null;
- const actualWindow=field?.meta?.periodHours??(
-    finite(field?.meta?.startStep)&&finite(field?.meta?.endStep)?
-    field.meta.endStep-field.meta.startStep:null);
- const differentPeriod=actualWindow!==forecastWindow||truthWindow!==forecastWindow||
-    src==='det'&&!!slot?.nbm?.validOffsetHours||
-    (field.meta?.validUtc && (isQmd(src)?
-      new Date(field.meta.validUtc).getTime()!==new Date(day.validUtc).getTime()+6*3600000:
-      field.meta.validUtc!==day.validUtc));
- if(differentPeriod)return null;
- const result={values,stats,differentPeriod:false,periodHours:forecastWindow,forecast:field,truth};
+ const result={values,stats,periodHours:expectedHours,nativePeriodHours:forecastWindow,
+   exploratory:isQmd(src),referenceSource,forecast:field,truth};
  comparisonCache.set(cacheKey,result);return result;
+}
+function comparison(day,lead,src){
+ return comparisonAgainst(day,lead,src,S.analysisSource);
 }
 function displayMetric(day,lead,src,metric){
  const field=layerFor(day,lead,src);
