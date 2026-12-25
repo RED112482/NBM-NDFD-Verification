@@ -108,7 +108,7 @@ select{width:100%;max-width:100%}
 </div>
 <div class="panel sources analysis-sources"><b style="font-size:10px;color:#afdaf1;margin-right:5px">ANALYSIS REFERENCE</b>
 <button data-analysis="analysis" class="active">URMA</button><button data-analysis="rtma">RTMA</button>
-<span id="comparisonText">Forecast minus analysis · URMA derived 12-hour extrema</span></div>
+<span id="comparisonText">Forecast minus selected URMA/RTMA operational extreme</span></div>
 <div id="alert" role="status"></div>
 <div class="body">
 <section class="panel visual">
@@ -119,7 +119,7 @@ select{width:100%;max-width:100%}
  <div class="surface"><canvas id="mapCanvas"></canvas><div id="mapTooltip"></div></div>
  <div class="scale-legend"><div class="scale-header"><b id="scaleTitle">Temperature · °F</b><span id="scaleCaption">20–110°F</span></div><div id="scaleRamp" class="scale-ramp"></div><div id="scaleTicks" class="scale-ticks"></div></div>
  <details class="spot-audit"><summary>Inspect raw NDFD/NBM grids · 6 sampled locations</summary>
- <div class="spot-explain">Unsmoothed values interpolated from native GRIB grids onto common map sample points near each city—not station observations. All deterministic comparisons use the same 12-hour URMA/RTMA window.</div>
+ <div class="spot-explain">Unsmoothed values interpolated from native GRIB grids onto common map sample points near each city—not station observations. All guidance is assessed against the selected operational URMA/RTMA window; native QMD forecast extrema cover 18 hours.</div>
  <div class="spot-table-wrap"><table id="rawAuditTable"><thead><tr><th>Location</th><th>NDFD</th><th>NBM Det</th><th>Analysis</th><th>NDFD Δ</th><th>NBM Δ</th></tr></thead><tbody></tbody></table></div></details>
  <details class="spot-audit" id="longLeadAudit"><summary>Inspect Days 1–5 · NDFD vs NBM deterministic, original forecast snapshots</summary>
  <div class="spot-explain">Mean °F and pointwise MAE use unsmoothed interpolated fields on common MOB sample points. Positive bias means the forecast was too warm. Bold rows identify Days 3–5. Missing or mismatched periods are shown as unavailable, not estimated.</div>
@@ -131,12 +131,12 @@ select{width:100%;max-width:100%}
  <div class="graph-options">
  <div class="segment"><button data-chartmode="lead" class="active">Single date · Multiple leads</button><button data-chartmode="daily">Multiple dates · Fixed lead</button></div>
  <div class="segment"><button data-metric="mean" class="active">Mean °F</button><button data-metric="mae">MAE °F</button><button data-metric="bias">Bias °F</button><button data-metric="brier" style="display:none">Brier score</button></div>
-<div class="analysis-graph-toggles"><label title="Toggle the white dashed 12-hour URMA/RTMA verifying analysis mean"><input id="showAnalysis12" type="checkbox" checked><span class="ref-swatch ref-12"></span>12h analysis</label><label title="Toggle the cyan dashed 18-hour URMA/RTMA verifying analysis mean"><input id="showAnalysis18" type="checkbox" checked><span class="ref-swatch ref-18"></span>18h analysis</label></div>
+<div class="analysis-graph-toggles"><label title="Toggle selected URMA/RTMA operational verification-window mean"><input id="showAnalysis12" type="checkbox" checked><span class="ref-swatch ref-12"></span>Operational analysis</label><label title="Toggle the selected URMA/RTMA 18-hour QMD-native reference (display only, not used for shared ranking)"><input id="showAnalysis18" type="checkbox" checked><span class="ref-swatch ref-18"></span>QMD native 18h</label></div>
 </div>
  <div class="map-and-ranks"><div class="surface"><canvas id="graphCanvas"></canvas><div id="graphTooltip"></div></div>
 <aside class="ranking-sidebar"><b id="rankingTitle">Forecast performance ranking</b><div id="rankings" class="rankings"></div>
 <div class="rank-warning" id="rankWarning">Comparisons require matching analysis data.</div></aside></div>
- <div class="legend"><span><b style="color:#fff">White dashed = 12h analysis</b> · <b style="color:#85ebff">Cyan dashed = 18h analysis</b> · Toggle each above · Line colors = MAE performance · NDFD glows</span><span id="graphHint">Actual values only</span></div><div class="score-key"><span><i style="background:#36dc7a"></i>0°F MAE</span><span><i style="background:#f4d94c"></i>5°F MAE</span><span><i style="background:#ff6363"></i>10°F+ MAE</span><span>Gray = unverified</span></div></section>
+ <div class="legend"><span><b style="color:#fff">White dashed = selected URMA/RTMA operational analysis</b> · <b style="color:#85ebff">Cyan dashed = native 18h QMD reference</b> · Toggle each above · Line colors = MAE performance · NDFD glows</span><span id="graphHint">Actual values only</span></div><div class="score-key"><span><i style="background:#36dc7a"></i>0°F MAE</span><span><i style="background:#f4d94c"></i>5°F MAE</span><span><i style="background:#ff6363"></i>10°F+ MAE</span><span>Gray = unverified</span></div></section>
 </div>
 <div class="below">
  <div class="panel"><h2>Selected Layer • Spatial Statistics</h2>
@@ -756,10 +756,11 @@ function renderGraph(rebuildRanking=true){
  $('rankingTitle').textContent='Overall guidance ranking · '+(S.analysisSource==='analysis'?'URMA':'RTMA');
  const selectedDay=days?.[S.date];
  const truth12=analysisFor(selectedDay,'ndfd')?.stats?.[S.scope]?.mean;
- const truth18=analysisFor(selectedDay,'50')?.stats?.[S.scope]?.mean;
- $('rankWarning').textContent='All 7 sources ranked together by mean grid MAE. NDFD / NBM deterministic: 12h; percentiles: 18h. Cross-window ranks are exploratory, not equivalent-period skill comparisons. Color: 0°F green, 5°F yellow, 10°F+ red. Selected '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' means: 12h '+
- (finite(truth12)?truth12.toFixed(1)+'°F':'n/a')+' · 18h '+
- (finite(truth18)?truth18.toFixed(1)+'°F':'n/a')+'.';
+ const truth18=nativeReference(selectedDay,'50')?.stats?.[S.scope]?.mean;
+ $('rankWarning').textContent='All sources scored against the SAME '+operationalWindowName()+
+  ' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' extreme. NDFD/NBM core forecasts are native 12h; QMD percentiles are native 18h and are exploratory cross-window comparisons. 0°F MAE green, 5°F yellow, ≥10°F red. Reference mean: '+
+  (finite(truth12)?truth12.toFixed(1)+'°F':'unavailable')+
+  '. QMD 18h native reference mean (display only): '+(finite(truth18)?truth18.toFixed(1)+'°F':'unavailable')+'.';
  if(eligible.length){
   for(const e of eligible){
    const row=e.row;
@@ -781,13 +782,13 @@ function renderGraph(rebuildRanking=true){
  }
  refreshRankingFocus();
 
- const analysisSeries=[12,18].map(hours=>({
-  hours,values:dates.map(date=>{
-    const day=days?.[date],a=analysisFor(day,hours===18?'50':'ndfd');
-    return a?.stats?.[S.scope]?.mean??null;
-  })
- }));
- const visibleAnalyses=analysisSeries.filter(row=>row.hours===12?S.showAnalysis12:S.showAnalysis18);
+ const analysisSeries=[
+  {hours:0,values:dates.map(date=>
+    analysisFor(days?.[date],'ndfd')?.stats?.[S.scope]?.mean??null)},
+  {hours:18,values:dates.map(date=>
+    nativeReference(days?.[date],'50')?.stats?.[S.scope]?.mean??null)}
+ ];
+ const visibleAnalyses=analysisSeries.filter(row=>row.hours===0?S.showAnalysis12:S.showAnalysis18);
  const all=series.flatMap(row=>row.values.filter(finite)).concat(
   S.metric==='mean'?visibleAnalyses.flatMap(row=>row.values.filter(finite)):[]);
 
@@ -806,8 +807,8 @@ function renderGraph(rebuildRanking=true){
  for(let i=0;i<labels.length;i++){const x=project(i,lo)[0];g.fillText(labels[i],Math.max(2,x-16),h-22)}
  if(S.metric==='mean'){
   for(const a of visibleAnalyses){
-   const color=a.hours===12?'#ffffff':'#85ebff';
-   g.save();g.setLineDash(a.hours===12?[8,5]:[3,4]);
+   const color=a.hours===0?'#ffffff':'#85ebff';
+   g.save();g.setLineDash(a.hours===0?[8,5]:[3,4]);
    for(let i=1;i<a.values.length;i++){
     if(!finite(a.values[i-1])||!finite(a.values[i]))continue;
     const [x0,y0]=project(i-1,a.values[i-1]),[x1,y1]=project(i,a.values[i]);
@@ -819,7 +820,7 @@ function renderGraph(rebuildRanking=true){
     const [x,y]=project(i,a.values[i]);
     g.beginPath();g.arc(x,y,4,0,2*Math.PI);g.fillStyle=color;g.fill();
     graphHits.push({x,y,src:'analysis'+a.hours,date:dates[i],lead:leads[i],
-      value:a.values[i],mae:null,tier:a.hours+'h verifying analysis',
+      value:a.values[i],mae:null,tier:a.hours===0?'Selected operational verifying analysis':'18h native QMD analysis (display only)',
       metric:'mean',periodHours:a.hours,analysis:true});
    }
    g.restore();
@@ -857,7 +858,7 @@ function renderGraph(rebuildRanking=true){
  $('graphTitle').textContent=S.chartmode==='lead'?'Single valid date · Multiple forecast leads':
   'Multiple valid dates · Fixed forecast lead (−'+S.lead+'h)';
  $('graphHint').textContent='Highlighted: '+srcTitle(focusedGuidance())+' (click ranking to lock) · '+S.metric.toUpperCase()+' · '+series.filter(x=>x.values.some(finite)).length+
- ' sources · Combined ranking (12h deterministic / 18h percentiles) against '+(S.analysisSource==='analysis'?'URMA':'RTMA');
+ ' sources · Common '+operationalWindowName()+' '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' reference (18h QMD forecast windows remain exploratory)';
  $('graphTooltip').style.display='none';
 }
 function populateLeadAudit(){
@@ -991,10 +992,10 @@ function populateStats(){
   m.actualWindowStartUtc&&m.actualWindowEndUtc?'Actual GRIB minimum/maximum interval '+UTC(m.actualWindowStartUtc)+' to '+UTC(m.actualWindowEndUtc):'',
 
   m.stepRange?'Forecast interval '+m.stepRange:'',
-  pair?'Period-matched '+pair.periodHours+'h verification':'VERIFICATION UNAVAILABLE: missing or mismatched forecast/analysis periods',
-  truth?'Analysis '+(truth.meta?.stepRange||'12h')+' from hourly 2m temperatures':'No available analysis',
+  pair?'Shared operational '+operationalWindowName()+' verification'+(pair.exploratory?' (18h QMD forecast — exploratory cross-window)':''):'VERIFICATION UNAVAILABLE: selected operational URMA/RTMA analysis missing',
+  truth?'Analysis '+UTC(truth.meta.startUtc)+' to '+UTC(truth.meta.endUtc)+' ('+truth.meta.hourlySamples+' hourly 2m fields)':'No complete operational analysis',
   m.verificationNote||'',
-  'NBM QMD 18h extremes are compared only to separate 18h hourly-derived URMA/RTMA extrema (00–18Z MinT, 12–06Z MaxT). NDFD/NBM core 12h fields use 12h analyses. Never mix these windows in official rankings.'
+  'All seven forecasts are compared with the same operational analysis extreme; QMD native 18h guidance does not share the operational forecast period and its cross-window rank is exploratory.'
  ].filter(Boolean).join('  •  ');
 }
 function update(){
@@ -1059,8 +1060,8 @@ function update(){
  }
  const pair=comparison(currentRecord(),S.lead,S.source);
  $('comparisonText').textContent=pop?'PoP12: probability forecast vs URMA observed ≥0.01 inch in 12h': 'Δ°F = '+sourceName()+' − '+(S.analysisSource==='analysis'?'URMA':'RTMA')+
-  ' · '+(pair?pair.periodHours+'h period matched':'Period match not verified / missing analysis');
- if(!pair&&layer&&currentRecord()&&S.mapmode==='error')errors.push('Period-matched analysis unavailable or GRIB window failed verification. No error/ranking is shown for this source.');
+  ' · '+(pair?'Operational '+operationalWindowName()+' reference':'Operational reference unavailable');
+ if(!pair&&layer&&currentRecord()&&S.mapmode==='error')errors.push('Selected operational '+operationalWindowName()+' URMA/RTMA analysis unavailable or forecast metadata failed validation. No error or ranking will be invented.');
  const valid=S.date?new Date(S.date):null,reference=slot?.ndfdReferenceUtc?new Date(slot.ndfdReferenceUtc):null;
  const utcFmt=d=>d?d.toLocaleString('en-US',{timeZone:'UTC',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+'Z':'—';
  const localFmt=d=>d?d.toLocaleString('en-US',{timeZone:'America/Chicago',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' CT':'—';
@@ -1071,7 +1072,7 @@ function update(){
   '  |  NBM cycle: '+(slot?.nbmCycleUtc?utcFmt(new Date(slot.nbmCycleUtc)):'unavailable')+
   (pop?'  |  PoP12 window: '+(valid?utcFmt(new Date(valid.getTime()-12*3600000)):'—')+
    ' → '+utcFmt(valid)+'  |  URMA QPE: two 6h blocks · event threshold ≥0.01 in':
-   '  |  12h extrema window: '+(slot?.expectedWindowStartUtc?utcFmt(new Date(slot.expectedWindowStartUtc)):'—')+
+   '  |  Operational verification '+operationalWindowName()+'; GRIB 12h target: '+(slot?.expectedWindowStartUtc?utcFmt(new Date(slot.expectedWindowStartUtc)):'—')+
    ' → '+(slot?.expectedWindowEndUtc?utcFmt(new Date(slot.expectedWindowEndUtc)):'—')+
    '  |  Cutoff selects newest archived NDFD available by that time (not necessarily exactly at cutoff).');
  $('alert').textContent=errors.join('\n');
