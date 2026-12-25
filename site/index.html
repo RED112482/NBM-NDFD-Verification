@@ -80,6 +80,15 @@ select{width:100%;max-width:100%}
 .analysis-graph-toggles input{accent-color:#8ddaf9}
 .ref-swatch{display:inline-block;width:23px;height:0;border-top:3px dashed}
 .ref-12{border-color:#ffffff}.ref-18{border-color:#85ebff}
+.analysis-help{position:relative;margin-left:2px;z-index:12}
+.analysis-help summary{list-style:none;display:grid;place-items:center;width:21px;height:21px;border-radius:6px;border:1px solid #83cbe5;background:#142f44;color:#d9f5ff;font-weight:800;font-size:13px;cursor:pointer;user-select:none}
+.analysis-help summary::-webkit-details-marker{display:none}
+.analysis-help summary:hover,.analysis-help summary:focus-visible{background:#274d62;outline:1px solid #a8e5fa}
+.analysis-help-popup{position:absolute;left:0;top:calc(100% + 9px);width:min(370px,calc(100vw - 50px));background:#10273b;border:1px solid #75b7d5;border-radius:9px;padding:13px 15px;box-shadow:0 12px 30px #000a;font-size:11px;font-weight:400;line-height:1.65;color:#d9ebfa}
+.analysis-help-popup strong{display:block;margin-bottom:5px;color:#edfbff;font-size:12px}
+.analysis-help-popup p{margin:8px 0}
+.ref-inline-white{color:#ffffff}.ref-inline-cyan{color:#85ebff}
+@media(max-width:600px){.analysis-help-popup{left:auto;right:0}}
 .below{display:grid;grid-template-columns:1fr 1.3fr;gap:12px;margin-top:12px}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .metric{background:#071a2b;border:1px solid #284961;border-radius:8px;padding:8px}
@@ -137,7 +146,19 @@ select{width:100%;max-width:100%}
  <div class="graph-options">
  <div class="segment"><button data-chartmode="lead" class="active">Single date · Multiple leads</button><button data-chartmode="daily">Multiple dates · Fixed lead</button></div>
  <div class="segment"><button data-metric="mean" class="active">Mean °F</button><button data-metric="mae">MAE °F</button><button data-metric="bias">Bias °F</button><button data-metric="brier" style="display:none">Brier score</button></div>
-<div class="analysis-graph-toggles"><label title="Toggle selected URMA/RTMA operational verification-window mean"><input id="showAnalysis12" type="checkbox" checked><span class="ref-swatch ref-12"></span>Operational analysis</label><label title="Toggle the selected URMA/RTMA 18-hour QMD-native reference (display only, not used for shared ranking)"><input id="showAnalysis18" type="checkbox" checked><span class="ref-swatch ref-18"></span>QMD native 18h</label></div>
+<div class="analysis-graph-toggles">
+ <label title="Show the selected URMA/RTMA operational verification-window observed extreme"><input id="showAnalysis12" type="checkbox" checked><span class="ref-swatch ref-12"></span>Operational analysis</label>
+ <label title="Show the separate 18-hour observed reference for native NBM QMD percentile guidance"><input id="showAnalysis18" type="checkbox"><span class="ref-swatch ref-18"></span>QMD native 18h</label>
+ <details class="analysis-help">
+  <summary title="What are Operational analysis and QMD native 18h?" aria-label="Explanation of operational and QMD analysis windows">?</summary>
+  <div class="analysis-help-popup">
+   <strong>Which observed analysis am I viewing?</strong>
+   <p><b>Operational analysis <span class="ref-inline-white">(white dashed)</span></b> — The selected URMA or RTMA hourly-derived observed extreme over the NWS operational period: <b>MinT 01–14Z</b> (7 PM–8 AM CST) or <b>MaxT 13–01Z</b> (7 AM–7 PM CST). This is the shared verifying reference for the overall rankings when operational data are available.</p>
+   <p><b>QMD native 18h <span class="ref-inline-cyan">(cyan dashed)</span></b> — A separate hourly-derived URMA or RTMA observed extreme covering the NBM percentile product's native 18-hour interval: <b>MinT 00–18Z</b> or <b>MaxT 12–06Z</b>. It is a visual reference only and does not change the ranking.</p>
+   <p>Both lines are <b>observations derived from hourly analyses, not forecasts</b>. Comparing 18-hour percentile guidance with the shorter operational period is exploratory, because the time windows differ.</p>
+  </div>
+ </details>
+</div>
 </div>
  <div class="map-and-ranks"><div class="surface"><canvas id="graphCanvas"></canvas><div id="graphTooltip"></div></div>
 <aside class="ranking-sidebar"><b id="rankingTitle">Forecast performance ranking</b><div id="rankings" class="rankings"></div>
@@ -179,7 +200,7 @@ select{width:100%;max-width:100%}
 </div>
 <script>
 'use strict';
-const S={current:null,history:null,popHistory:null,product:'mint',scope:'land',source:'ndfd',analysisSource:'analysis',date:null,lead:12,chartmode:'lead',metric:'mean',mapmode:'forecast',showAnalysis12:true,showAnalysis18:true,lockedGuidance:'ndfd',hoverGuidance:null,zoom:1,center:null};
+const S={current:null,history:null,popHistory:null,product:'mint',scope:'land',source:'ndfd',analysisSource:'analysis',date:null,lead:12,chartmode:'lead',metric:'mean',mapmode:'forecast',showAnalysis12:true,showAnalysis18:false,lockedGuidance:'ndfd',hoverGuidance:null,zoom:1,center:null};
 const C={ndfd:'#ff5359',det:'#62caff','10':'#537fff','25':'#8f8aff','50':'#b5a3fb','75':'#ffb869','90':'#ffd45f'};
 const $=id=>document.getElementById(id),finite=x=>Number.isFinite(x);
 const UTC=s=>new Date(s).toISOString().slice(0,16).replace('T',' ')+'Z';
