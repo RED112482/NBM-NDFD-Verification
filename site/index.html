@@ -51,7 +51,13 @@ select{width:100%;max-width:100%}
 .spot-audit{margin-top:10px;background:#071723;border:1px solid #31516a;border-radius:7px;padding:8px}
 .spot-audit summary{cursor:pointer;font-weight:700;color:#c6edfb;font-size:10px}
 .spot-explain{color:#b0cbda;font-size:9px;margin:7px 0}
-.spot-table-wrap{overflow:auto}#rawAuditTable{width:100%;border-collapse:collapse;font-size:10px}
+.spot-table-wrap{overflow:auto}
+.comparison-table{width:100%;border-collapse:collapse;font-size:10px}
+.comparison-table td,.comparison-table th{padding:7px 5px;border-bottom:1px solid #2b455b;text-align:right;white-space:nowrap}
+.comparison-table td:first-child,.comparison-table th:first-child{text-align:left}
+.comparison-table .selected-analysis{color:#c7f2ff;font-weight:800}
+.comparison-table .source-warning{color:#e6bc80}
+#rawAuditTable{width:100%;border-collapse:collapse;font-size:10px}
 #rawAuditTable th,#rawAuditTable td{padding:5px 7px;text-align:right;border-bottom:1px solid #2f4b5d;white-space:nowrap}
 #rawAuditTable th:first-child,#rawAuditTable td:first-child{text-align:left}
 #leadAuditTable{border-collapse:collapse;width:100%;font-size:9px}
@@ -158,6 +164,13 @@ select{width:100%;max-width:100%}
  <div class="metric"><small>CSI</small><strong id="csi">—</strong></div>
  <div class="metric"><small>HITS / MISSES</small><strong id="hitMiss">—</strong></div>
  <div class="metric"><small>FALSE ALARMS</small><strong id="falseAlarms">—</strong></div>
+ </div>
+ <div id="analysisCompare" style="margin-top:12px">
+ <h2>Operational MinT/MaxT verification · URMA vs RTMA</h2>
+ <div class="spot-explain" id="verificationWindowNote">All guidance is compared against the selected operational verifying extrema.</div>
+ <div class="spot-table-wrap"><table id="analysisCompareTable" class="comparison-table">
+ <thead><tr><th>Guidance</th><th>URMA MAE</th><th>RTMA MAE</th><th>URMA Bias</th><th>RTMA Bias</th></tr></thead>
+ <tbody></tbody></table></div>
  </div></div>
  <div class="panel"><h2>Source provenance and forecast-period safeguards</h2>
  <div class="note" id="details">Data loading. Nominal -12/-24/-36/-48/-60h tracks NDFD 00Z/12Z snapshots and their preceding 13Z/01Z NBM guidance. The actual model forecast age is recorded separately. No missing percentile or observation is estimated.</div>
@@ -935,6 +948,44 @@ function renderPopLeadScores(){
  }
  host.append(table);
 }
+function populateAnalysisComparison(){
+ const holder=$('analysisCompare'),tbody=$('analysisCompareTable')?.querySelector('tbody');
+ if(!holder||!tbody)return;
+ holder.style.display=S.product==='pop'?'none':'';
+ if(S.product==='pop')return;
+ tbody.replaceChildren();
+ const day=currentRecord(),note=$('verificationWindowNote');
+ const ur=operationalReference(day,'analysis');
+ const rt=operationalReference(day,'rtma');
+ const refStat=name=>operationalReference(day,name)?.stats?.[S.scope]?.mean;
+ const mean=s=>finite(s)?s.toFixed(1)+'°F':'pending';
+ note.textContent='Verification window: '+operationalWindowName()+
+  ' · Shared URMA mean '+mean(refStat('analysis'))+
+  ' · Shared RTMA mean '+mean(refStat('rtma'))+
+  '. Each MAE/bias is calculated from individual matched grid points, not differences between area means.'+
+  ' QMD forecasts retain an 18h native window and are exploratory when compared to this operational extreme.';
+ const sources=['ndfd','det','10','25','50','75','90'];
+ const fmt=v=>finite(v)?v.toFixed(2)+'°F':'—';
+ const headers=$('analysisCompareTable').querySelectorAll('thead th');
+ headers.forEach((h,i)=>h.classList.toggle('selected-analysis',
+  i>0&&(S.analysisSource==='analysis'?i%2===1:i%2===0)));
+ for(const src of sources){
+  const u=comparisonAgainst(day,S.lead,src,'analysis')?.stats?.[S.scope];
+  const r=comparisonAgainst(day,S.lead,src,'rtma')?.stats?.[S.scope];
+  const row=document.createElement('tr');
+  const values=[srcTitle(src)+(isQmd(src)?' *':''),fmt(u?.mae),fmt(r?.mae),
+    fmt(u?.bias),fmt(r?.bias)];
+  values.forEach((v,i)=>{
+   const td=document.createElement('td');td.textContent=v;
+   td.classList.toggle('selected-analysis',i>0&&
+     (S.analysisSource==='analysis'?(i===1||i===3):(i===2||i===4)));
+   row.append(td);
+  });
+  row.style.cursor='pointer';row.title='Show '+srcTitle(src)+' on the map';
+  row.addEventListener('click',()=>{S.source=src;update()});
+  tbody.append(row);
+ }
+}
 function populateStats(){
  if(S.product==='pop'){
   const layer=selectedLayer(),truth=analysisFor(currentRecord()),pair=comparison(currentRecord(),S.lead,S.source);
@@ -1049,8 +1100,8 @@ function update(){
   'No complete '+(isQmd(S.source)?18:12)+'h '+(S.analysisSource==='analysis'?'URMA':'RTMA')+' analysis available for this date.');
  if(S.mapmode==='error'&&!comparison(currentRecord(),S.lead,S.source)?.values)errors.push('Forecast − selected analysis is unavailable for this date/lead.');
  if(S.metric!=='mean'&&!truth)errors.push('MAE and bias need the selected period-matched URMA or RTMA analysis.');
- if(!pop&&S.analysisSource==='analysis'&&!truth&&currentRecord()?.rtma){
-  errors.push('Selected URMA window is still incomplete in this archive; RTMA is already available. Select RTMA to verify now.');
+ if(!pop&&S.analysisSource==='analysis'&&!truth&&currentRecord()?.rtmaOps){
+  errors.push('Operational URMA '+operationalWindowName()+' window is incomplete in this archive; the matching RTMA is available. Select RTMA to verify now.');
  }
  if(!pop&&['mint','maxt'].includes(S.product)&&currentRecord()&&
     !Object.keys(slot?.nbm?.percentiles||{}).length){
@@ -1076,7 +1127,7 @@ function update(){
    ' → '+(slot?.expectedWindowEndUtc?utcFmt(new Date(slot.expectedWindowEndUtc)):'—')+
    '  |  Cutoff selects newest archived NDFD available by that time (not necessarily exactly at cutoff).');
  $('alert').textContent=errors.join('\n');
- populateStats();if(!pop){populateRawAudit();populateLeadAudit()}renderMap();renderGraph();
+ populateStats();if(!pop){populateRawAudit();populateLeadAudit();populateAnalysisComparison()}renderMap();renderGraph();
 }
 function changeProduct(x){const day=forecastDayKey(S.date,S.product);S.product=x;
  if(x==='pop'){S.analysisSource='analysis';S.metric='brier';S.mapmode='error';if(!['ndfd','det'].includes(S.source))S.source='ndfd'}
