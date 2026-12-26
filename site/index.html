@@ -13,6 +13,10 @@ header{display:flex;justify-content:space-between;align-items:center;gap:16px;ma
 h1{font-size:22px;line-height:1.15;margin:0;font-weight:800}h2{font-size:13px;text-transform:uppercase;margin:0 0 8px}
 .subtitle{color:var(--muted);font-size:11px;margin-top:4px}#status{font-size:10px;color:var(--muted);text-align:right}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px}
+.export-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+#exportPngBtn{flex:none;width:auto;padding:9px 14px;background:#194763;border:1px solid #78c9eb;color:#eafaff;font-size:11px;font-weight:800}
+#exportPngBtn:hover{background:#28617e}#exportPngBtn:disabled{opacity:.6;cursor:wait}
+@media(max-width:650px){header{flex-wrap:wrap}.export-actions{width:100%;justify-content:space-between}#status{text-align:left}}
 .controls{display:grid;grid-template-columns:1.05fr 1.2fr .85fr 1.5fr 1.2fr;gap:12px;margin-bottom:12px;align-items:end}
 .field label{display:block;font-size:10px;color:var(--a);font-weight:700;margin-bottom:6px;text-transform:uppercase}
 .segment{display:flex;gap:5px;flex-wrap:wrap}
@@ -104,7 +108,7 @@ select{width:100%;max-width:100%}
 </style></head><body>
 <div class="wrap">
 <header><div><h1>NBM/NDFD Verification Explorer <span style="font-size:11px;color:#8eddf9">R5</span></h1>
-<div class="subtitle">WFO Mobile/Pensacola · Archived forecast cycles · MinT / MaxT · No map API or key</div></div><div id="status">Loading NOAA guidance…</div></header>
+<div class="subtitle">WFO Mobile/Pensacola · Archived forecast cycles · MinT / MaxT · No map API or key</div></div><div class="export-actions"><div id="status">Loading NOAA guidance…</div><button id="exportPngBtn" type="button" title="Export map, graph and full guidance ranking to PNG">↧ Export PNG</button></div></header>
 <div class="panel controls">
   <div class="field"><label>Element</label><div class="segment"><button data-prod="mint" class="active">MinT</button><button data-prod="maxt">MaxT</button><button data-prod="pop" style="flex-basis:100%">PoP12</button></div></div>
   <div class="field"><label>Verifying / valid date (UTC)</label><select id="date"></select></div>
@@ -1259,4 +1263,4 @@ async function fetchData(path){const r=await fetch(path+'?v='+Date.now(),{cache:
  ' · '+data.points.length+' NOAA grid samples';
  selDates();update();
 })();
-</script></body></html>
+</script><script src="export-png.js"></script></body></html>
