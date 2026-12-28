@@ -54,6 +54,10 @@ select{width:100%;max-width:100%}
 .map-and-ranks .surface{min-width:0}
 .ranking-sidebar{background:#071723;border:1px solid #31516a;border-radius:8px;padding:10px 7px;min-width:0;overflow:hidden;max-height:550px;overflow-y:auto}
 .ranking-sidebar>b{font-size:10px;color:#c3e9fa;display:block;margin-bottom:8px;line-height:1.4}
+/* Ranking sidebar intentionally scrolls; its help popup is portaled to body
+   while open so the scrollbar cannot clip it or cover it with ranking cards. */
+.ranking-help-float{position:fixed!important;z-index:99999!important;right:auto!important;left:auto;top:auto;max-height:min(320px,75vh);overflow-y:auto}
+
 .rankings{display:flex;flex-direction:column;gap:6px}
 .rankings .rank-item{border:1px solid #345169;background:#102237;border-radius:7px;padding:8px 6px;font-size:10px;line-height:1.5;min-width:0;overflow-wrap:anywhere;cursor:pointer;transition:background .12s,box-shadow .12s,transform .12s;position:relative}
 .rankings .rank-item:hover{background:#203950}
@@ -1133,10 +1137,48 @@ function populateStats(){
  ].filter(Boolean).join('  •  ');
 }
 // Keep the small help explanations unobtrusive and mutually exclusive.
+function positionRankingHelp(details,popup){
+ const icon=details.querySelector('summary');
+ const rect=icon.getBoundingClientRect();
+ const width=280,gap=10;
+ // Put the explanation to the LEFT of the narrow, scrollable ranking cards.
+ // Keep it inside the viewport on small screens.
+ let left=rect.left-width-gap;
+ if(left<10)left=Math.min(window.innerWidth-width-10,rect.right+gap);
+ const top=Math.max(10,Math.min(window.innerHeight-170,rect.top-6));
+ popup.style.left=Math.max(10,left)+'px';
+ popup.style.top=top+'px';
+ popup.style.width=Math.min(width,window.innerWidth-20)+'px';
+}
+function syncRankingHelp(details){
+ if(!details.matches('.ranking-sidebar .section-help'))return;
+ const popup=details._floatingHelp||details.querySelector('.section-help-content');
+ if(!popup)return;
+ if(details.open){
+  details._floatingHelp=popup;
+  document.body.appendChild(popup);
+  popup.classList.add('ranking-help-float');
+  positionRankingHelp(details,popup);
+ }else{
+  popup.classList.remove('ranking-help-float');
+  popup.style.left='';popup.style.top='';popup.style.width='';
+  details.appendChild(popup);
+ }
+}
 document.addEventListener('toggle',e=>{
- if(e.target?.matches?.('.section-help')&&e.target.open)
+ if(!e.target?.matches?.('.section-help'))return;
+ if(e.target.open)
   document.querySelectorAll('.section-help[open]').forEach(el=>{if(el!==e.target)el.open=false});
+ syncRankingHelp(e.target);
 },true);
+window.addEventListener('resize',()=>{
+ const details=document.querySelector('.ranking-sidebar .section-help[open]');
+ if(details?._floatingHelp)positionRankingHelp(details,details._floatingHelp);
+});
+document.querySelector('.ranking-sidebar')?.addEventListener('scroll',()=>{
+ const details=document.querySelector('.ranking-sidebar .section-help[open]');
+ if(details)details.open=false;
+},{passive:true});
 document.addEventListener('click',e=>{
  if(!e.target.closest('.section-help'))
   document.querySelectorAll('.section-help[open]').forEach(el=>el.open=false);
