@@ -54,9 +54,20 @@ jobs:
           assert len(p["points"])>100
           assert len(p["days"]["mint"])>=7
           assert len(p["days"]["maxt"])>=7
-          for day,block in p["days"]["mint"].items():
-              for lead in ("12","24","36","48","60"):
-                  assert lead in block["leads"], (day,lead)
+          from datetime import datetime, timedelta
+          expected={"mint":("6","18","30","42","54"),
+                    "maxt":("12","24","36","48","60")}
+          for product,leads in expected.items():
+              assert [str(v) for v in p["leadsByProduct"][product]]==list(leads)
+              for day,block in p["days"][product].items():
+                  assert set(block["leads"])==set(leads), (product,day)
+                  for lead in leads:
+                      slot=block["leads"][lead]
+                      valid=datetime.fromisoformat(day.replace("Z","+00:00"))
+                      cutoff=datetime.fromisoformat(slot["ndfdReferenceUtc"].replace("Z","+00:00"))
+                      assert (valid-cutoff).total_seconds()==int(lead)*3600
+                      if slot.get("ndfd"):
+                          assert slot["ndfd"]["meta"]["issuedUtc"]<=slot["ndfdReferenceUtc"]
           print("Historical datasets:", {k: len(v) for k,v in p["days"].items()})
           print("NBM deterministic available:",
                 sum(bool(x["nbm"]["det"]) for entries in p["days"].values()
