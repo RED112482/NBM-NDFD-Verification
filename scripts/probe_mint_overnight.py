@@ -40,3 +40,18 @@ for day in ('20261227','20261115'):
   inspect(day,stamp)
  previous=(datetime.strptime(day,'%Y%m%d')-timedelta(days=1)).strftime('%Y%m%d')
  inspect(previous,previous+'2346')
+
+# Verify the production selector retrieves the true 05:46Z field,
+# not the older 23:46Z product for a -6h MinT snapshot.
+from build_history import decode_grib_file
+for day in ('20261227','20261115'):
+ valid=datetime.strptime(day+'1200','%Y%m%d%H%M').replace(tzinfo=timezone.utc)
+ cutoff=valid-timedelta(hours=6)
+ key=f"wmo/mint/{day[:4]}/{day[4:6]}/{day[6:8]}/YHUZ98_KWBN_{day}0546"
+ raw=s3.get_object(Bucket=NDFD_BUCKET,Key=key)['Body'].read()
+ selected=decode_grib_file(raw,valid,'tmin')
+ print('ACCEPTED_POST_FIX',day,len(selected),
+       [(x[3].get('validityTime'),x[3].get('stepRange'),
+         x[3].get('ndfdReferenceWindowMismatch')) for x in selected],flush=True)
+ assert selected, 'Valid 05:46Z NDFD MinT was incorrectly rejected'
+ assert selected[0][3].get('ndfdReferenceWindowMismatch')
