@@ -55,7 +55,7 @@ jobs:
           assert len(p["days"]["mint"])>=7
           assert len(p["days"]["maxt"])>=7
           from datetime import datetime, timedelta
-          expected={"mint":("6","18","30","42","54"),
+          expected={"mint":("4","6","18","30","42","54"),
                     "maxt":("12","24","36","48","60")}
           for product,leads in expected.items():
               assert [str(v) for v in p["leadsByProduct"][product]]==list(leads)
