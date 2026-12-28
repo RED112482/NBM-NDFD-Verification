@@ -112,7 +112,7 @@ select{width:100%;max-width:100%}
 <div class="panel controls">
   <div class="field"><label>Element</label><div class="segment"><button data-prod="mint" class="active">MinT</button><button data-prod="maxt">MaxT</button><button data-prod="pop" style="flex-basis:100%">PoP12</button></div></div>
   <div class="field"><label>Verifying / valid date (UTC)</label><select id="date"></select></div>
-  <div class="field"><label>NDFD snapshot lead · <span id="leadIssued">—</span></label><div class="lead-picker"><button id="leadBack">−</button><input id="lead" type="range" min="12" max="60" step="12" value="12" aria-label="NDFD snapshot lead hours"><button id="leadNext">+</button><strong id="leadValue">−12h</strong></div></div>
+  <div class="field"><label>NDFD snapshot cutoff (not exact edit time) · <span id="leadIssued">—</span></label><div class="lead-picker"><button id="leadBack">−</button><input id="lead" type="range" min="12" max="60" step="12" value="12" aria-label="NDFD snapshot lead hours"><button id="leadNext">+</button><strong id="leadValue">−12h</strong></div></div>
   <div class="field"><label>Geographic sample</label><div class="segment"><button data-scope="land" class="active">Land</button><button data-scope="marine">Marine</button><button data-scope="both">Both</button></div></div>
   <div class="field"><label>Map mode</label><div class="segment"><button data-mapmode="forecast" class="active">Forecast</button><button data-mapmode="error">Forecast − Analysis</button><button data-mapmode="analysis">Analysis only</button></div></div>
 </div>
@@ -1191,6 +1191,7 @@ function update(){
   '  |  NDFD reference cutoff: '+utcFmt(reference)+' ('+localFmt(reference)+')'+
   '  |  Actual NDFD issuance: '+(ndfdIssued?utcFmt(new Date(ndfdIssued)):'unavailable')+
   '  |  NBM cycle: '+(slot?.nbmCycleUtc?utcFmt(new Date(slot.nbmCycleUtc)):'unavailable')+
+  (slot?.nbmFallbackReason?'  |  '+slot.nbmFallbackReason:'')+
   (pop?'  |  PoP12 window: '+(valid?utcFmt(new Date(valid.getTime()-12*3600000)):'—')+
    ' → '+utcFmt(valid)+'  |  URMA QPE: two 6h blocks · event threshold ≥0.01 in':
    '  |  Operational verification '+operationalWindowName()+'; GRIB 12h target: '+(slot?.expectedWindowStartUtc?utcFmt(new Date(slot.expectedWindowStartUtc)):'—')+
@@ -1234,9 +1235,19 @@ gc.addEventListener('pointermove',e=>{
  const q=h.q,score=q.analysis?' · Reference (not ranked)':
  S.product==='pop'?(finite(q.mae)?' · Brier '+q.mae.toFixed(4):' · QPE not yet verified'):
  finite(q.mae)?' · '+q.periodHours+'h grid MAE '+q.mae.toFixed(1)+'°F':' · No period-matched analysis';
+ const clickedSlot=currentDays()?.[q.date]?.leads?.[String(q.lead)];
+ const sourceLayer=q.src==='ndfd'?clickedSlot?.ndfd:q.src==='det'?
+  clickedSlot?.nbm?.det:clickedSlot?.nbm?.percentiles?.[q.src];
+ const actualSourceTime=sourceLayer?.meta?.issuedUtc;
+ const sourceTimeLabel=q.src==='ndfd'?'NDFD archived issuance':
+  q.src==='det'?'NBM initialization':'QMD initialization';
+ const timing=clickedSlot?.ndfdReferenceUtc?
+  ' | Snapshot cutoff '+UTC(clickedSlot.ndfdReferenceUtc)+
+  (!q.analysis&&actualSourceTime?' | '+sourceTimeLabel+' '+UTC(actualSourceTime):''):'';
  tip.textContent=(q.analysis?(S.product==='pop'?'URMA observed precipitation coverage':q.tier+' ('+(S.analysisSource==='analysis'?'URMA':'RTMA')+')'):srcTitle(q.src))+' | Valid '+(q.date?UTC(q.date):'—')+
  ' | −'+q.lead+'h | '+q.metric.toUpperCase()+' '+q.value.toFixed(1)+
- (S.product==='pop'?(q.metric==='brier'?'':q.metric==='bias'?'pp':'%'):'°F')+' | '+q.tier+(S.product==='pop'&&q.metric==='brier'?' · lower is better':score);
+ (S.product==='pop'?(q.metric==='brier'?'':q.metric==='bias'?'pp':'%'):'°F')+' | '+q.tier+
+ (S.product==='pop'&&q.metric==='brier'?' · lower is better':score)+timing;
  tip.style.display='block';tip.style.left=Math.max(4,Math.min(rect.width-275,x+12))+'px';
  tip.style.top=Math.max(4,y-52)+'px';
 });
