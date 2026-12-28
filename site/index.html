@@ -220,7 +220,7 @@ function leadsFor(product=S.product){
  if(first?.leads){const actual=Object.keys(first.leads).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   if(actual.length)return actual;
  }
- return product==='mint'?[6,18,30,42,54]:[12,24,36,48,60];
+ return product==='mint'?[4,6,18,30,42,54]:[12,24,36,48,60];
 }
 function leadGraphOrder(){return leadsFor().slice().reverse()}
 function ndfdArchiveTiming(slot,validUtc){
@@ -675,7 +675,7 @@ function renderPopGraph(rebuildRanking=true){
  g.fillStyle='#071723';g.fillRect(0,0,w,h);graphHits=[];
  const days=currentDays()||{},sources=['ndfd','det'];
  const dates=S.chartmode==='daily'?Object.keys(days).sort():
-  [S.date,S.date,S.date,S.date,S.date];
+  Array.from({length:leadGraphOrder().length},()=>S.date);
  const leads=S.chartmode==='daily'?dates.map(()=>S.lead):leadGraphOrder();
  const labels=S.chartmode==='daily'?dates.map(d=>
   (d?.slice(5,10)||'—')+(new Date(d).getUTCHours()===12?'N':'D')):
@@ -802,7 +802,7 @@ function renderGraph(rebuildRanking=true){
  const {g,w,h}=prepareCanvas($('graphCanvas'));
  g.fillStyle='#071723';g.fillRect(0,0,w,h);graphHits=[];
  const days=currentDays(),sources=['ndfd','det','10','25','50','75','90'];
- const dates=S.chartmode==='daily'?Object.keys(days||{}).sort():[S.date,S.date,S.date,S.date,S.date];
+ const dates=S.chartmode==='daily'?Object.keys(days||{}).sort():Array.from({length:leadGraphOrder().length},()=>S.date);
  const leads=S.chartmode==='daily'?dates.map(()=>S.lead):leadGraphOrder();
  const labels=S.chartmode==='daily'?dates.map(k=>forecastDayKey(k)?.slice(5)||'—'):leads.map(n=>'−'+n+'h');
  const series=sources.map(src=>({
@@ -1124,8 +1124,8 @@ function populateStats(){
 function update(){
  const options=leadsFor();
  if(!options.includes(S.lead))S.lead=options[0]||12;
- $('lead').min=String(options[0]);$('lead').max=String(options.at(-1));
- $('lead').step='12';
+ $('lead').min='0';$('lead').max=String(options.length-1);
+ $('lead').step='1';
  const pop=S.product==='pop';
  $('popComparison').style.display=pop?'block':'none';
  if(pop){S.analysisSource='analysis';if(!['ndfd','det'].includes(S.source))S.source='ndfd'}
@@ -1161,8 +1161,8 @@ function update(){
  }
  active('prod',S.product);active('scope',S.scope);active('source',S.source);active('analysis',S.analysisSource);
  active('chartmode',S.chartmode);active('metric',S.metric);active('mapmode',S.mapmode);
- $('lead').value=String(S.lead);
- $('leadValue').textContent='−'+S.lead+'h';
+ $('lead').value=String(leadsFor().indexOf(S.lead));
+ $('leadValue').textContent='−'+S.lead+'h'+(S.product==='mint'&&S.lead===4?' · late overnight (08Z cutoff)':S.product==='mint'&&S.lead===6?' · midnight (06Z cutoff)':'');
  const chartStamp=ndfdArchiveTiming(currentSlot(),S.date);
  $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?
   'Cutoff '+UTC(currentSlot().ndfdReferenceUtc).slice(0,16)+
@@ -1237,7 +1237,7 @@ evt('[data-mapmode]','mapmode',x=>S.mapmode=x);
 $('showAnalysis12').addEventListener('change',e=>{S.showAnalysis12=e.target.checked;renderGraph()});
 $('showAnalysis18').addEventListener('change',e=>{S.showAnalysis18=e.target.checked;renderGraph()});
 $('date').addEventListener('change',e=>{S.date=e.target.value;update()});
-$('lead').addEventListener('input',e=>{S.lead=+e.target.value;update()});
+$('lead').addEventListener('input',e=>{S.lead=leadsFor()[+e.target.value]??leadsFor()[0];update()});
 $('leadBack').addEventListener('click',()=>{const x=leadsFor(),i=x.indexOf(S.lead);S.lead=x[Math.max(0,i-1)]??x[0];update()});
 $('leadNext').addEventListener('click',()=>{const x=leadsFor(),i=x.indexOf(S.lead);S.lead=x[Math.min(x.length-1,i+1)]??x.at(-1);update()});
 for(const name of ['stateCheck','countyCheck','cwaCheck','cityCheck'])$(name).addEventListener('change',renderMap);
