@@ -37,7 +37,7 @@ NDFD_BUCKET = "noaa-ndfd-pds"
 URMA_BUCKET = "noaa-urma-pds"
 RTMA_BUCKET = "noaa-rtma-pds"
 LEADS = (12, 24, 36, 48, 60)  # legacy PoP12 / MaxT; imported by PoP builder
-MINT_LEADS = (3, 6, 15, 27, 39, 51)  # 09Z overnight / 21Z day-shift, plus 06Z pre-publish QC
+MINT_LEADS = (3, 15, 27, 39, 51)  # exactly five shift-publication snapshots, newest first
 LEADS_BY_PRODUCT = {'mint': MINT_LEADS, 'maxt': LEADS}
 HISTORY_DAYS = int(os.environ.get("HISTORY_DAYS", "7"))
 ANALYSIS_HOURS = (12, 18)  # validate each forecast against its native window; all hourly samples required
@@ -452,8 +452,8 @@ def run():
       "points":points,"bounds":base["bounds"],"sampleSpacingDegrees":base.get("sampleSpacingDegrees",.075),"boundaries":{},
       "leads":list(LEADS),"leadsByProduct":{k:list(v) for k,v in LEADS_BY_PRODUCT.items()},"days":{"mint":{},"maxt":{}},
       "errors":[],"audit":[],"method":{
-          "nbm":"MinT shift snapshots use 09Z (overnight) and 21Z (day shift) publication cutoffs; preserve an extra 06Z midnight pre-publication QC snapshot. NBM uses the most recent 01/13Z cycle with a valid 12h MinT; where 01Z lacks same-morning 12h TMIN, retain actual previous 13Z (never synthesize a field). MaxT unchanged. Actual NBM cycle retained.",
-          "ndfd":"MinT shift-based publication cutoff: 09Z overnight (-3h) and preceding 21Z day shift (-15h), then alternating 09/21Z (-27/-39/-51h), plus 06Z (-6h) as pre-publication QC. The lead is the time from file-selection cutoff to 12Z validity, NOT when the forecaster made edits. WMO filename time is not exact edit/publication time. MaxT unchanged.",
+          "nbm":"MinT shift snapshots use only 09Z overnight and 21Z day-shift NDFD publication cutoffs (-3/-15/-27/-39/-51h). NBM cycle initialization is independent; a missing 01Z same-morning 12h TMIN uses the preceding authentic 13Z field, never a synthetic field. MaxT unchanged.",
+          "ndfd":"MinT five shift-publication cutoffs, newest to oldest: -3h (09Z overnight), -15h (previous 21Z day shift), -27h (previous 09Z overnight), -39h (earlier 21Z day shift), -51h (earlier 09Z overnight). Lead measures cutoff to 12Z validity, NOT edit age. WMO filename time is not exact edit/publication time. MaxT unchanged.",
           "verification":"Common operational truth for MinT: 01-14Z (13h); MaxT: 13-01Z (12h). NOAA hourly URMA/RTMA 2m extremes. Retain native 12h NDFD/NBM and 18h QMD windows as separate references; QMD/common skill exploratory.",
           "percentiles":"QMD 00/06/12/18Z source cycles must be available before reference. 18h QMD is not verified using 12h URMA."
        }
@@ -493,24 +493,23 @@ def run():
                         f"{product} {key} {source.upper()} operational: "
                         f"{type(exc).__name__}: {exc}")
             for lead in LEADS_BY_PRODUCT[product]:
-                # MinT: 09Z night-shift publish cutoff (-3h), 06Z QC (-6h),
-                # prior 21Z day-shift publish cutoff (-15h); then 09/21Z alternating.
+                # MinT: 09Z overnight (-3/-27/-51h) and 21Z day-shift
+                # (-15/-39h) publication cutoffs, exactly five shift snapshots.
                 # MaxT: original 12/00Z cutoffs (-12,-24,-36,-48,-60h).
                 # These are NDFD availability cutoffs, not exact edit times.
                 reference=valid-timedelta(hours=lead)
                 # Pair the NDFD shift-publication cutoff to the newest nominal
                 # 01Z/13Z NBM cycle. This is a different timestamp and
                 # does not imply that NBM updated when NDFD published.
-                nbm_cycle_lag = (8 if lead in (3, 15, 27, 39, 51) else 5)
+                nbm_cycle_lag = 8
                 init=reference-timedelta(hours=nbm_cycle_lag if product=="mint" else 11)
                 det_init=init
                 shift_label=("Overnight shift publication window (07-09Z)" if product=="mint" and lead in (3,27,51)
                              else "Day shift publication window (19-21Z)" if product=="mint" and lead in (15,39)
-                             else "Midnight pre-publication QC snapshot (06Z)" if product=="mint" and lead==6
                              else "NDFD nominal archive cutoff")
                 slot={"nominalLead":lead,"shiftLabel":shift_label,
                       "publicationCutoffUtc":iso(reference),
-                      "publicationWindowStartUtc":iso(reference-timedelta(hours=2)) if product=="mint" and lead!=6 else None,
+                      "publicationWindowStartUtc":iso(reference-timedelta(hours=2)) if product=="mint" else None,
                       "actualLeadHours":int((valid-init).total_seconds()/3600),
                       "nbmCycleUtc":iso(init),"ndfdReferenceUtc":iso(reference),
                       "expectedWindowStartUtc":iso(valid-timedelta(hours=12)),
@@ -521,13 +520,13 @@ def run():
                     raw=read_nbm_field(init,valid,product)
                     if raw is None:
                         raw={"det":None,"percentiles":{}}
-                    if product=="mint" and lead in (3,6) and raw.get("det") is None:
+                    if product=="mint" and lead==3 and raw.get("det") is None:
                         # The 01Z core DOES NOT publish a 12h TMIN for a
                         # same-day 12Z endpoint (f011). Never invent that
                         # grid or substitute an 11h extremum. Retain the
                         # genuine prior 13Z 12-hour TMIN (f023), and expose
                         # its older model initialization explicitly.
-                        older=reference-timedelta(hours=20 if lead==3 else 17)
+                        older=reference-timedelta(hours=20)
                         old_raw=read_nbm_field(older,valid,product)
                         if old_raw and old_raw.get("det") is not None:
                             det_init=older
