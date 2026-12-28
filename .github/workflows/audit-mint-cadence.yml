@@ -1,0 +1,35 @@
+name: Audit NDFD MinT snapshot cadence (read-only)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/audit-mint-cadence.yml"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3
+      - name: Inspect archived NDFD MinT UTC issuance hours around 06 and 18Z
+        run: |
+          python - <<'PY'
+          import boto3,re
+          from botocore import UNSIGNED
+          from botocore.config import Config
+          s3=boto3.client('s3',region_name='us-east-1',config=Config(signature_version=UNSIGNED))
+          for product in ('mint','maxt'):
+              for day in ('2026/12/26','2026/12/27','2026/11/14'):
+                  prefix=f'wmo/{product}/{day}/'
+                  keys=[]
+                  for page in s3.get_paginator('list_objects_v2').paginate(Bucket='noaa-ndfd-pds',Prefix=prefix):
+                      for obj in page.get('Contents',[]):
+                          name=obj['Key'].split('/')[-1]
+                          if name.startswith(('YHUZ98_KWBN_','YHUZ97_KWBN_','YGUZ98_KWBN_','YGUZ97_KWBN_')):
+                              keys.append(name)
+                  print('NDFD_CADENCE',product,day,'count',len(keys),'keys',sorted(keys),flush=True)
+          PY
