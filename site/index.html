@@ -223,6 +223,16 @@ function leadsFor(product=S.product){
  return product==='mint'?[6,18,30,42,54]:[12,24,36,48,60];
 }
 function leadGraphOrder(){return leadsFor().slice().reverse()}
+function ndfdArchiveTiming(slot,validUtc){
+ const issued=slot?.ndfd?.meta?.issuedUtc,cutoff=slot?.ndfdReferenceUtc;
+ if(!issued||!cutoff||!validUtc)return null;
+ const age=(Date.parse(validUtc)-Date.parse(issued))/3600000;
+ const lag=(Date.parse(cutoff)-Date.parse(issued))/60000;
+ if(!Number.isFinite(age)||!Number.isFinite(lag))return null;
+ return {actualLeadHours:age,cutoffLagMinutes:lag,
+  archivedStamp:issued,stale:lag>90,
+  note:'WMO archive filename time (not forecaster edit or exact publication timestamp)'};
+}
 function moveElementKeepingLeadIndex(product){
  const before=leadsFor(),position=Math.max(0,before.indexOf(S.lead));
  S.product=product;
@@ -1153,9 +1163,12 @@ function update(){
  active('chartmode',S.chartmode);active('metric',S.metric);active('mapmode',S.mapmode);
  $('lead').value=String(S.lead);
  $('leadValue').textContent='−'+S.lead+'h';
+ const chartStamp=ndfdArchiveTiming(currentSlot(),S.date);
  $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?
   'Cutoff '+UTC(currentSlot().ndfdReferenceUtc).slice(0,16)+
-  (currentSlot()?.ndfd?.meta?.issuedUtc?' · NDFD issued '+UTC(currentSlot().ndfd.meta.issuedUtc).slice(11):''):
+  (chartStamp?' · WMO file '+UTC(chartStamp.archivedStamp).slice(0,16)+
+  ' (actual age '+chartStamp.actualLeadHours.toFixed(2)+'h'+
+  (chartStamp.stale?', OLDER THAN SELECTED CUTOFF':'')+')':' · no matching WMO file'):
   'snapshot cutoff';
  document.querySelectorAll('#dateStrip [data-date]').forEach(b=>b.classList.toggle('active',b.dataset.date===S.date));
  $('showAnalysis12').checked=S.showAnalysis12;$('showAnalysis18').checked=S.showAnalysis18;
@@ -1189,7 +1202,9 @@ function update(){
  const ndfdIssued=layerFor(currentRecord(),S.lead,'ndfd')?.meta?.issuedUtc;
  $('snapshotInfo').textContent='VALID: '+utcFmt(valid)+' ('+localFmt(valid)+')'+
   '  |  NDFD reference cutoff: '+utcFmt(reference)+' ('+localFmt(reference)+')'+
-  '  |  Actual NDFD issuance: '+(ndfdIssued?utcFmt(new Date(ndfdIssued)):'unavailable')+
+  '  |  NDFD WMO archive filename time: '+(ndfdIssued?utcFmt(new Date(ndfdIssued)):'unavailable')+
+  ' (file timestamp, not an exact forecaster edit or publication timestamp)'+
+  (ndfdIssued?'  |  NDFD actual archive file age '+((valid-Date.parse(ndfdIssued))/3600000).toFixed(2)+'h':'')+
   '  |  NBM cycle: '+(slot?.nbmCycleUtc?utcFmt(new Date(slot.nbmCycleUtc)):'unavailable')+
   (slot?.nbmFallbackReason?'  |  '+slot.nbmFallbackReason:'')+
   (pop?'  |  PoP12 window: '+(valid?utcFmt(new Date(valid.getTime()-12*3600000)):'—')+
@@ -1239,11 +1254,16 @@ gc.addEventListener('pointermove',e=>{
  const sourceLayer=q.src==='ndfd'?clickedSlot?.ndfd:q.src==='det'?
   clickedSlot?.nbm?.det:clickedSlot?.nbm?.percentiles?.[q.src];
  const actualSourceTime=sourceLayer?.meta?.issuedUtc;
- const sourceTimeLabel=q.src==='ndfd'?'NDFD archived issuance':
+ const sourceTimeLabel=q.src==='ndfd'?'NDFD WMO file stamp (not exact publish time)':
   q.src==='det'?'NBM initialization':'QMD initialization';
+ const archivedTiming=ndfdArchiveTiming(clickedSlot,q.date);
  const timing=clickedSlot?.ndfdReferenceUtc?
   ' | Snapshot cutoff '+UTC(clickedSlot.ndfdReferenceUtc)+
-  (!q.analysis&&actualSourceTime?' | '+sourceTimeLabel+' '+UTC(actualSourceTime):''):'';
+  (!q.analysis&&actualSourceTime?' | '+sourceTimeLabel+' '+UTC(actualSourceTime):'')+
+  (!q.analysis&&q.src==='ndfd'&&archivedTiming?
+   ' | Actual WMO file age −'+archivedTiming.actualLeadHours.toFixed(2)+'h'+
+   (archivedTiming.stale?' (STALE vs cutoff)':''):''):
+  '';
  tip.textContent=(q.analysis?(S.product==='pop'?'URMA observed precipitation coverage':q.tier+' ('+(S.analysisSource==='analysis'?'URMA':'RTMA')+')'):srcTitle(q.src))+' | Valid '+(q.date?UTC(q.date):'—')+
  ' | −'+q.lead+'h | '+q.metric.toUpperCase()+' '+q.value.toFixed(1)+
  (S.product==='pop'?(q.metric==='brier'?'':q.metric==='bias'?'pp':'%'):'°F')+' | '+q.tier+
