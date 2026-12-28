@@ -550,6 +550,22 @@ def run():
                     print("NBM error",str(exc),flush=True)
                 try:
                     slot["ndfd"]=ndfd_grib_before(reference,valid,product,points)
+                    if product=="mint" and lead!=6:
+                        picked=slot["ndfd"]
+                        stamp=(picked or {}).get("meta",{}).get("issuedUtc")
+                        if stamp:
+                            picked_dt=datetime.fromisoformat(stamp.replace("Z","+00:00"))
+                            start=reference-timedelta(hours=2)
+                            in_window=start<=picked_dt<=reference
+                            picked["meta"]["insideShiftPublicationWindow"]=in_window
+                            picked["meta"]["expectedPublicationWindowStartUtc"]=iso(start)
+                            picked["meta"]["expectedPublicationWindowEndUtc"]=iso(reference)
+                            if not in_window:
+                                picked["meta"]["publicationWarning"]=(
+                                  "No valid matching NDFD grid found inside the "
+                                  "expected shift publication window. Selected an "
+                                  "earlier archived file; this does not establish "
+                                  "that shift's updated grids were published.")
                 except Exception as exc:
                     slot["errors"]["ndfd"]=str(exc)
                     print("NDFD error",str(exc),flush=True)
