@@ -37,7 +37,7 @@ NDFD_BUCKET = "noaa-ndfd-pds"
 URMA_BUCKET = "noaa-urma-pds"
 RTMA_BUCKET = "noaa-rtma-pds"
 LEADS = (12, 24, 36, 48, 60)  # legacy PoP12 / MaxT; imported by PoP builder
-MINT_LEADS = (6, 18, 30, 42, 54)
+MINT_LEADS = (4, 6, 18, 30, 42, 54)
 LEADS_BY_PRODUCT = {'mint': MINT_LEADS, 'maxt': LEADS}
 HISTORY_DAYS = int(os.environ.get("HISTORY_DAYS", "7"))
 ANALYSIS_HOURS = (12, 18)  # validate each forecast against its native window; all hourly samples required
@@ -452,8 +452,8 @@ def run():
       "points":points,"bounds":base["bounds"],"sampleSpacingDegrees":base.get("sampleSpacingDegrees",.075),"boundaries":{},
       "leads":list(LEADS),"leadsByProduct":{k:list(v) for k,v in LEADS_BY_PRODUCT.items()},"days":{"mint":{},"maxt":{}},
       "errors":[],"audit":[],"method":{
-          "nbm":"MinT: 06/18Z NDFD snapshot cutoffs paired to 01/13Z NBM guidance; the 01Z core has no 11h same-morning 12h TMIN, so use the preceding 13Z TMIN only when needed. MaxT: 12/00Z NDFD cutoffs paired to 01/13Z NBM. Preserve actual NBM cycle age.",
-          "ndfd":"Historical NWS WMO archive, most recent matching GRIB issuance before snapshot cutoff; MinT 06/18Z cutoffs (-6/-18/-30/-42/-54h), MaxT 12/00Z (-12/-24/-36/-48/-60h). Times are cutoff hours, not actual forecaster edit timestamps.",
+          "nbm":"MinT 08/06/18Z NDFD cutoffs use latest suitable 01Z/13Z NBM cycles. 01Z core lacks same-morning 12h TMIN, so -4h/-6h use actual previous 13Z TMIN only (never synthesize one). MaxT cutoffs remain 12/00Z. Actual cycle preserved.",
+          "ndfd":"Historical NWS WMO files matched to validity and source timestamps; MinT 08Z late-overnight (-4h), 06Z midnight cutoff (-6h), then 18Z/06Z cycles (-18/-30/-42/-54h). MaxT remains (-12/-24/-36/-48/-60h). WMO filename time is not exact forecaster edit/publication time.",
           "verification":"Common operational truth for MinT: 01-14Z (13h); MaxT: 13-01Z (12h). NOAA hourly URMA/RTMA 2m extremes. Retain native 12h NDFD/NBM and 18h QMD windows as separate references; QMD/common skill exploratory.",
           "percentiles":"QMD 00/06/12/18Z source cycles must be available before reference. 18h QMD is not verified using 12h URMA."
        }
@@ -493,11 +493,11 @@ def run():
                         f"{product} {key} {source.upper()} operational: "
                         f"{type(exc).__name__}: {exc}")
             for lead in LEADS_BY_PRODUCT[product]:
-                # MinT: 06/18Z snapshots (-6,-18,-30,-42,-54h)
+                # MinT: late 08Z (-4h), strict 06Z (-6h), then 18Z/06Z
                 # MaxT: 12/00Z snapshots (-12,-24,-36,-48,-60h).
                 # These are NDFD availability cutoffs, not exact edit times.
                 reference=valid-timedelta(hours=lead)
-                init=reference-timedelta(hours=5 if product=="mint" else 11)
+                init=reference-timedelta(hours=(7 if lead==4 else 5) if product=="mint" else 11)
                 det_init=init
                 slot={"nominalLead":lead,"actualLeadHours":int((valid-init).total_seconds()/3600),
                       "nbmCycleUtc":iso(init),"ndfdReferenceUtc":iso(reference),
@@ -509,13 +509,13 @@ def run():
                     raw=read_nbm_field(init,valid,product)
                     if raw is None:
                         raw={"det":None,"percentiles":{}}
-                    if product=="mint" and lead==6 and raw.get("det") is None:
+                    if product=="mint" and lead in (4,6) and raw.get("det") is None:
                         # The 01Z core DOES NOT publish a 12h TMIN for a
                         # same-day 12Z endpoint (f011). Never invent that
                         # grid or substitute an 11h extremum. Retain the
                         # genuine prior 13Z 12-hour TMIN (f023), and expose
                         # its older model initialization explicitly.
-                        older=reference-timedelta(hours=17)
+                        older=reference-timedelta(hours=19 if lead==4 else 17)
                         old_raw=read_nbm_field(older,valid,product)
                         if old_raw and old_raw.get("det") is not None:
                             det_init=older
