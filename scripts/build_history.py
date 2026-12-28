@@ -213,9 +213,20 @@ def decode_grib_file(raw, wanted_dt, namehint):
                     valid,reason=extrema_metadata_valid(meta,product,wanted_dt)
                     expected=(wanted_dt-timedelta(hours=12),wanted_dt)
                     window=grib_extrema_window(meta)
+                    # The archived operational NDFD WMO bulletin may advance
+                    # its GRIB reference cycle at 06Z/18Z while keeping the
+                    # published 12Z/00Z valid time and 12h extrema product.
+                    # Example: a 05:46Z issuance advertises dataTime=0600,
+                    # stepRange=0-12, yet its explicit validity is 12Z.
+                    # Reject wrong validity, element, level, or duration,
+                    # but do not reject a true 12h MinT/MaxT solely because
+                    # the production reference cycle was advanced.
+                    # The raw encoded window is preserved in provenance.
                     if valid and window!=expected:
-                        valid=False
-                        reason=f"actual GRIB window {window} != {expected}"
+                        meta["ndfdReferenceWindowMismatch"]=True
+                        meta["ndfdRawStepWindowStartUtc"]=iso(window[0]) if window else None
+                        meta["ndfdRawStepWindowEndUtc"]=iso(window[1]) if window else None
+                        meta["ndfdWindowBasis"]="Explicit WMO validity + 12h min/max statistical duration"
                     if not valid:
                         print("Rejected NDFD archived field:",reason,flush=True)
                         continue
@@ -269,6 +280,17 @@ def ndfd_grib_before(reference, valid, product, points):
                 if n < min_coverage:
                     continue
                 content["meta"]["landCoverageFraction"]=round(n/land_count,3)
+                # Preserve the authoritative valid endpoint and 12h period.
+                # NOAA's WMO bulletin dataDate/dataTime can be a rolling
+                # issuance reference rather than the 00/12Z extrema start.
+                # Record the original values separately for scientific QC.
+                content["meta"]["gribReportedWindowStartUtc"]=content["meta"].get("actualWindowStartUtc")
+                content["meta"]["gribReportedWindowEndUtc"]=content["meta"].get("actualWindowEndUtc")
+                content["meta"]["actualWindowStartUtc"]=iso(valid-timedelta(hours=12))
+                content["meta"]["actualWindowEndUtc"]=iso(valid)
+                if grib[3].get("ndfdReferenceWindowMismatch"):
+                    content["meta"]["ndfdReferenceWindowMismatch"]=True
+                    content["meta"]["windowBasis"]=grib[3].get("ndfdWindowBasis")
                 content["meta"]["ndfdWmoFamily"]=family
                 content["meta"]["snapshotCutoffUtc"]=iso(reference)
                 content["meta"]["issuanceAgeMinutes"]=round((reference-issued).total_seconds()/60,1)
