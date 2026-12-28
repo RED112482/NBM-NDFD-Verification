@@ -32,4 +32,12 @@ jobs:
                           if name.startswith(('YHUZ98_KWBN_','YHUZ97_KWBN_','YGUZ98_KWBN_','YGUZ97_KWBN_')):
                               keys.append(name)
                   print('NDFD_CADENCE',product,day,'count',len(keys),'keys',sorted(keys),flush=True)
+          # Check whether 01Z NBM core includes genuine 12h TMIN
+          for day,cycle,validlead in [('20261227','01',11),('20261226','13',23),('20261226','01',35)]:
+              core=f'blend.{day}/{cycle}/core/blend.t{cycle}z.core.f{validlead:03d}.co.grib2'
+              try:
+                  idx=s3.get_object(Bucket='noaa-nbm-grib2-pds',Key=core+'.idx')['Body'].read().decode().splitlines()
+                  matches=[line for line in idx if ':TMIN:' in line.upper()]
+                  print('NBM_MIN_WINDOW',core,'count',len(matches),'records',matches[:10],flush=True)
+              except Exception as e: print('NBM_MIN_WINDOW_ERROR',core,repr(e),flush=True)
           PY
