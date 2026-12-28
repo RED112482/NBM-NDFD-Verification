@@ -222,7 +222,7 @@ function leadsFor(product=S.product){
  }
  return product==='mint'?[3,15,27,39,51]:[12,24,36,48,60];
 }
-function leadGraphOrder(){return S.product==='mint'?leadsFor():leadsFor().slice().reverse()}
+function leadGraphOrder(){return leadsFor().slice().reverse()}
 function ndfdArchiveTiming(slot,validUtc){
  const issued=slot?.ndfd?.meta?.issuedUtc,cutoff=slot?.ndfdReferenceUtc;
  if(!issued||!cutoff||!validUtc)return null;
