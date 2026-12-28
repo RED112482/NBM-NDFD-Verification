@@ -1,0 +1,24 @@
+name: Inspect overnight NDFD MinT GRIB valid endpoints (read-only)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/probe-mint-overnight.yml"
+      - "scripts/probe_mint_overnight.py"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libg2c-dev
+          pip install -r requirements.txt
+          pip install grib2io --config-settings=cmake.define.GRIB2IO_WITH_IP=OFF
+      - run: python -u scripts/probe_mint_overnight.py
