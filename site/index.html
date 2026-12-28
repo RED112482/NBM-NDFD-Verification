@@ -220,7 +220,7 @@ function leadsFor(product=S.product){
  if(first?.leads){const actual=Object.keys(first.leads).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   if(actual.length)return actual;
  }
- return product==='mint'?[4,6,18,30,42,54]:[12,24,36,48,60];
+ return product==='mint'?[3,6,15,27,39,51]:[12,24,36,48,60];
 }
 function leadGraphOrder(){return leadsFor().slice().reverse()}
 function ndfdArchiveTiming(slot,validUtc){
@@ -957,7 +957,7 @@ function populateLeadAudit(){
   const delta=finite(ns?.mean)&&finite(bs?.mean)?ns.mean-bs.mean:null;
   const row=document.createElement('tr');if(lead>=36)row.classList.add('long-lead');
   if(lead===S.lead)row.classList.add('selected-lead');
-  const cols=['−'+lead+'h / '+ztime(slot?.ndfdReferenceUtc),ztime(ndfd?.meta?.issuedUtc),
+  const cols=['−'+lead+'h / '+ztime(slot?.ndfdReferenceUtc)+(slot?.shiftLabel?' · '+slot.shiftLabel.replace(' publication window',''):'') ,ztime(ndfd?.meta?.issuedUtc),
     ztime(slot?.nbmCycleUtc),fmt(ns?.mean),fmt(bs?.mean),fmt(truth),
     fmt(na?.mae),fmt(ba?.mae),err(na?.bias),err(ba?.bias),err(delta)];
   for(let i=0;i<cols.length;i++){
@@ -1162,10 +1162,15 @@ function update(){
  active('prod',S.product);active('scope',S.scope);active('source',S.source);active('analysis',S.analysisSource);
  active('chartmode',S.chartmode);active('metric',S.metric);active('mapmode',S.mapmode);
  $('lead').value=String(leadsFor().indexOf(S.lead));
- $('leadValue').textContent='−'+S.lead+'h'+(S.product==='mint'&&S.lead===4?' · late overnight (08Z cutoff)':S.product==='mint'&&S.lead===6?' · midnight (06Z cutoff)':'');
+ $('leadValue').textContent='−'+S.lead+'h'+
+  (S.product==='mint'&&S.lead===3?' · Overnight publish (09Z cutoff)':
+   S.product==='mint'&&S.lead===6?' · Midnight QC (06Z cutoff)':
+   S.product==='mint'&&[15,39].includes(S.lead)?' · Day-shift publish (21Z cutoff)':
+   S.product==='mint'&&[27,51].includes(S.lead)?' · Earlier overnight publish (09Z cutoff)':'');
  const chartStamp=ndfdArchiveTiming(currentSlot(),S.date);
  $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?
-  'Cutoff '+UTC(currentSlot().ndfdReferenceUtc).slice(0,16)+
+  (currentSlot().shiftLabel||'NDFD snapshot')+' · cutoff '+
+  UTC(currentSlot().ndfdReferenceUtc).slice(0,16)+
   (chartStamp?' · WMO file '+UTC(chartStamp.archivedStamp).slice(0,16)+
   ' (actual age '+chartStamp.actualLeadHours.toFixed(2)+'h'+
   (chartStamp.stale?', OLDER THAN SELECTED CUTOFF':'')+')':' · no matching WMO file'):
@@ -1201,7 +1206,8 @@ function update(){
  const localFmt=d=>d?d.toLocaleString('en-US',{timeZone:'America/Chicago',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' CT':'—';
  const ndfdIssued=layerFor(currentRecord(),S.lead,'ndfd')?.meta?.issuedUtc;
  $('snapshotInfo').textContent='VALID: '+utcFmt(valid)+' ('+localFmt(valid)+')'+
-  '  |  NDFD reference cutoff: '+utcFmt(reference)+' ('+localFmt(reference)+')'+
+  '  |  NDFD shift: '+(slot?.shiftLabel||'Historical snapshot')+
+  '  |  Publication selection cutoff: '+utcFmt(reference)+' ('+localFmt(reference)+')'+
   '  |  NDFD WMO archive filename time: '+(ndfdIssued?utcFmt(new Date(ndfdIssued)):'unavailable')+
   ' (file timestamp, not an exact forecaster edit or publication timestamp)'+
   (ndfdIssued?'  |  NDFD actual archive file age '+((valid-Date.parse(ndfdIssued))/3600000).toFixed(2)+'h':'')+
@@ -1258,7 +1264,8 @@ gc.addEventListener('pointermove',e=>{
   q.src==='det'?'NBM initialization':'QMD initialization';
  const archivedTiming=ndfdArchiveTiming(clickedSlot,q.date);
  const timing=clickedSlot?.ndfdReferenceUtc?
-  ' | Snapshot cutoff '+UTC(clickedSlot.ndfdReferenceUtc)+
+  ' | '+(clickedSlot.shiftLabel||'Snapshot cutoff')+
+  ' | cutoff '+UTC(clickedSlot.ndfdReferenceUtc)+
   (!q.analysis&&actualSourceTime?' | '+sourceTimeLabel+' '+UTC(actualSourceTime):'')+
   (!q.analysis&&q.src==='ndfd'&&archivedTiming?
    ' | Actual WMO file age −'+archivedTiming.actualLeadHours.toFixed(2)+'h'+
