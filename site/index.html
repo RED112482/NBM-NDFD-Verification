@@ -208,6 +208,27 @@ const S={current:null,history:null,popHistory:null,product:'mint',scope:'land',s
 const C={ndfd:'#ff5359',det:'#62caff','10':'#537fff','25':'#8f8aff','50':'#b5a3fb','75':'#ffb869','90':'#ffd45f'};
 const $=id=>document.getElementById(id),finite=x=>Number.isFinite(x);
 const UTC=s=>new Date(s).toISOString().slice(0,16).replace('T',' ')+'Z';
+// Leads refer to the historical snapshot cutoff, never the NBM model age.
+// Prefer the LEADS embedded in the loaded archive, so the UI stays usable
+// during the transition from legacy 00/12Z MinT to genuine 06/18Z MinT.
+function leadsFor(product=S.product){
+ if(product==='pop')return [12,24,36,48,60];
+ const declared=S.history?.leadsByProduct?.[product];
+ if(Array.isArray(declared)&&declared.length)return declared.map(Number).sort((a,b)=>a-b);
+ const days=S.history?.days?.[product];
+ const first=days&&Object.values(days)[0];
+ if(first?.leads){const actual=Object.keys(first.leads).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
+  if(actual.length)return actual;
+ }
+ return product==='mint'?[6,18,30,42,54]:[12,24,36,48,60];
+}
+function leadGraphOrder(){return leadsFor().slice().reverse()}
+function moveElementKeepingLeadIndex(product){
+ const before=leadsFor(),position=Math.max(0,before.indexOf(S.lead));
+ S.product=product;
+ const after=leadsFor();
+ S.lead=after[Math.min(position,after.length-1)]??after[0];
+}
 function currentDays(){return S.product==='pop'?S.popHistory?.days||null:S.history?.days?.[S.product]||null}
 function currentRecord(){return currentDays()?.[S.date]||null}
 function currentSlot(){return currentRecord()?.leads?.[String(S.lead)]||null}
@@ -645,7 +666,7 @@ function renderPopGraph(rebuildRanking=true){
  const days=currentDays()||{},sources=['ndfd','det'];
  const dates=S.chartmode==='daily'?Object.keys(days).sort():
   [S.date,S.date,S.date,S.date,S.date];
- const leads=S.chartmode==='daily'?dates.map(()=>S.lead):[60,48,36,24,12];
+ const leads=S.chartmode==='daily'?dates.map(()=>S.lead):leadGraphOrder();
  const labels=S.chartmode==='daily'?dates.map(d=>
   (d?.slice(5,10)||'—')+(new Date(d).getUTCHours()===12?'N':'D')):
   leads.map(v=>'−'+v+'h');
@@ -772,7 +793,7 @@ function renderGraph(rebuildRanking=true){
  g.fillStyle='#071723';g.fillRect(0,0,w,h);graphHits=[];
  const days=currentDays(),sources=['ndfd','det','10','25','50','75','90'];
  const dates=S.chartmode==='daily'?Object.keys(days||{}).sort():[S.date,S.date,S.date,S.date,S.date];
- const leads=S.chartmode==='daily'?dates.map(()=>S.lead):[60,48,36,24,12];
+ const leads=S.chartmode==='daily'?dates.map(()=>S.lead):leadGraphOrder();
  const labels=S.chartmode==='daily'?dates.map(k=>forecastDayKey(k)?.slice(5)||'—'):leads.map(n=>'−'+n+'h');
  const series=sources.map(src=>({
   src,values:dates.map((date,i)=>{
@@ -919,7 +940,7 @@ function populateLeadAudit(){
  const fmt=v=>finite(v)?v.toFixed(1)+'°':'—';
  const err=v=>finite(v)?(v>0?'+':'')+v.toFixed(1)+'°':'—';
  const ztime=t=>t?new Date(t).toISOString().slice(5,16).replace('T',' '):'—';
- for(const lead of [12,24,36,48,60]){
+ for(const lead of leadsFor()){
   const slot=day?.leads?.[String(lead)],ndfd=slot?.ndfd,det=slot?.nbm?.det;
   const ns=ndfd?.stats?.[S.scope],bs=det?.stats?.[S.scope];
   const na=comparison(day,lead,'ndfd')?.stats?.[S.scope],ba=comparison(day,lead,'det')?.stats?.[S.scope];
@@ -972,7 +993,7 @@ function renderPopLeadScores(){
   const c=document.createElement('th');c.textContent=x;c.style.padding='7px';hd.append(c);
  }
  table.append(hd);
- for(const lead of [12,24,36,48,60]){
+ for(const lead of leadsFor()){
   const n=layerFor(day,lead,'ndfd')?.verification?.[S.scope]?.brier;
   const b=layerFor(day,lead,'det')?.verification?.[S.scope]?.brier;
   const winner=finite(n)&&finite(b)?Math.abs(n-b)<.00001?'Tie':n<b?'NDFD':'NBM':'—';
@@ -1091,6 +1112,10 @@ function populateStats(){
  ].filter(Boolean).join('  •  ');
 }
 function update(){
+ const options=leadsFor();
+ if(!options.includes(S.lead))S.lead=options[0]||12;
+ $('lead').min=String(options[0]);$('lead').max=String(options.at(-1));
+ $('lead').step='12';
  const pop=S.product==='pop';
  $('popComparison').style.display=pop?'block':'none';
  if(pop){S.analysisSource='analysis';if(!['ndfd','det'].includes(S.source))S.source='ndfd'}
@@ -1128,7 +1153,10 @@ function update(){
  active('chartmode',S.chartmode);active('metric',S.metric);active('mapmode',S.mapmode);
  $('lead').value=String(S.lead);
  $('leadValue').textContent='−'+S.lead+'h';
- $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?'Cutoff '+UTC(currentSlot().ndfdReferenceUtc).slice(0,16):'selected lead';
+ $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?
+  'Cutoff '+UTC(currentSlot().ndfdReferenceUtc).slice(0,16)+
+  (currentSlot()?.ndfd?.meta?.issuedUtc?' · NDFD issued '+UTC(currentSlot().ndfd.meta.issuedUtc).slice(11):''):
+  'snapshot cutoff';
  document.querySelectorAll('#dateStrip [data-date]').forEach(b=>b.classList.toggle('active',b.dataset.date===S.date));
  $('showAnalysis12').checked=S.showAnalysis12;$('showAnalysis18').checked=S.showAnalysis18;
  const layer=selectedLayer(),slot=currentSlot(),truth=analysisFor(currentRecord(),S.source);
@@ -1171,13 +1199,15 @@ function update(){
  $('alert').textContent=errors.join('\n');
  populateStats();if(!pop){populateRawAudit();populateLeadAudit();populateAnalysisComparison()}renderMap();renderGraph();
 }
-function changeProduct(x){const day=forecastDayKey(S.date,S.product);S.product=x;
+function changeProduct(x){const day=forecastDayKey(S.date,S.product);
+ moveElementKeepingLeadIndex(x);
  if(x==='pop'){S.analysisSource='analysis';S.metric='brier';S.mapmode='error';if(!['ndfd','det'].includes(S.source))S.source='ndfd'}
  else if(S.metric==='brier')S.metric='mean';
  selDates(day);update()}
 function evt(selector,attr,fn){document.querySelectorAll(selector).forEach(el=>el.addEventListener('click',()=>{fn(el.dataset[attr]);update()}))}
 evt('[data-prod]','prod',x=>{
- const day=forecastDayKey(S.date,S.product);S.product=x;
+ const day=forecastDayKey(S.date,S.product);
+ moveElementKeepingLeadIndex(x);
  if(x==='pop'){S.analysisSource='analysis';S.metric='brier';S.mapmode='error';if(!['ndfd','det'].includes(S.source))S.source='ndfd'}
  else if(S.metric==='brier')S.metric='mean';
  selDates(day);
@@ -1192,8 +1222,8 @@ $('showAnalysis12').addEventListener('change',e=>{S.showAnalysis12=e.target.chec
 $('showAnalysis18').addEventListener('change',e=>{S.showAnalysis18=e.target.checked;renderGraph()});
 $('date').addEventListener('change',e=>{S.date=e.target.value;update()});
 $('lead').addEventListener('input',e=>{S.lead=+e.target.value;update()});
-$('leadBack').addEventListener('click',()=>{S.lead=Math.max(12,S.lead-12);update()});
-$('leadNext').addEventListener('click',()=>{S.lead=Math.min(60,S.lead+12);update()});
+$('leadBack').addEventListener('click',()=>{const x=leadsFor(),i=x.indexOf(S.lead);S.lead=x[Math.max(0,i-1)]??x[0];update()});
+$('leadNext').addEventListener('click',()=>{const x=leadsFor(),i=x.indexOf(S.lead);S.lead=x[Math.min(x.length-1,i+1)]??x.at(-1);update()});
 for(const name of ['stateCheck','countyCheck','cwaCheck','cityCheck'])$(name).addEventListener('change',renderMap);
 let dragging=false,last=null;
 const gc=$('graphCanvas');
@@ -1261,6 +1291,6 @@ async function fetchData(path){const r=await fetch(path+'?v='+Date.now(),{cache:
  $('status').textContent=(S.history?'Temperature history '+UTC(S.history.generatedUtc):'Forward-only temperature data')+
  (S.popHistory?' · PoP12 '+UTC(S.popHistory.generatedUtc):' · PoP12 archive pending')+
  ' · '+data.points.length+' NOAA grid samples';
- selDates();update();
+ selDates();S.lead=leadsFor()[0]||12;update();
 })();
 </script><script src="export-png.js"></script></body></html>
