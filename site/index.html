@@ -13,6 +13,17 @@ header{display:flex;justify-content:space-between;align-items:center;gap:16px;ma
 h1{font-size:22px;line-height:1.15;margin:0;font-weight:800}h2{font-size:13px;text-transform:uppercase;margin:0 0 8px}
 .subtitle{color:var(--muted);font-size:11px;margin-top:4px}#status{font-size:10px;color:var(--muted);text-align:right}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px}
+.section-help{display:inline-block;position:relative;vertical-align:middle;margin-left:5px;z-index:15;text-transform:none;font-weight:400}
+.section-help[open]{z-index:70}
+.section-help summary{display:inline-grid;place-items:center;width:18px;height:18px;border:1px solid #76bddb;border-radius:50%;background:#15374f;color:#dff7ff;font-size:11px;font-weight:800;cursor:pointer;list-style:none;line-height:1}
+.section-help summary::-webkit-details-marker{display:none}
+.section-help summary:hover,.section-help summary:focus-visible{background:#27617e;outline:1px solid #b4edff}
+.section-help-content{position:absolute;left:0;top:calc(100% + 9px);width:280px;max-width:calc(100vw - 44px);padding:12px 14px;border:1px solid #71bad9;border-radius:9px;background:#10293e;box-shadow:0 12px 30px #000b;color:#d9effa;font-size:11px;line-height:1.6;text-align:left;letter-spacing:normal;text-transform:none;font-weight:400}
+.section-help-content strong{display:block;font-weight:700;font-size:12px;color:#f0fcff}
+.section-help-content p{margin:5px 0 0}
+.controls .field:nth-child(n+4) .section-help-content,.analysis-sources .section-help-content,.ranking-sidebar .section-help-content{left:auto;right:0}
+.panel:has(.section-help[open]){z-index:18;position:relative}
+@media(max-width:850px){.section-help-content{width:min(275px,calc(100vw - 36px))}}
 .export-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
 #exportPngBtn{flex:none;width:auto;padding:9px 14px;background:#194763;border:1px solid #78c9eb;color:#eafaff;font-size:11px;font-weight:800}
 #exportPngBtn:hover{background:#28617e}#exportPngBtn:disabled{opacity:.6;cursor:wait}
@@ -110,28 +121,28 @@ select{width:100%;max-width:100%}
 <header><div><h1>NBM/NDFD Verification Explorer <span style="font-size:11px;color:#8eddf9">R5</span></h1>
 <div class="subtitle">WFO Mobile/Pensacola · Archived forecast cycles · MinT / MaxT · No map API or key</div></div><div class="export-actions"><div id="status">Loading NOAA guidance…</div><button id="exportPngBtn" type="button" title="Export map, graph and full guidance ranking to PNG">↧ Export PNG</button></div></header>
 <div class="panel controls">
-  <div class="field"><label>Element</label><div class="segment"><button data-prod="mint" class="active">MinT</button><button data-prod="maxt">MaxT</button><button data-prod="pop" style="flex-basis:100%">PoP12</button></div></div>
-  <div class="field"><label>Verifying / valid date (UTC)</label><select id="date"></select></div>
-  <div class="field"><label>NDFD snapshot cutoff (not exact edit time) · <span id="leadIssued">—</span></label><div class="lead-picker"><button id="leadBack">−</button><input id="lead" type="range" min="12" max="60" step="12" value="12" aria-label="NDFD snapshot lead hours"><button id="leadNext">+</button><strong id="leadValue">−12h</strong></div></div>
-  <div class="field"><label>Geographic sample</label><div class="segment"><button data-scope="land" class="active">Land</button><button data-scope="marine">Marine</button><button data-scope="both">Both</button></div></div>
-  <div class="field"><label>Map mode</label><div class="segment"><button data-mapmode="forecast" class="active">Forecast</button><button data-mapmode="error">Forecast − Analysis</button><button data-mapmode="analysis">Analysis only</button></div></div>
+  <div class="field"><label>Element <details class="section-help"><summary aria-label="Explain Weather element" title="About Weather element">?</summary><div class="section-help-content"><strong>Weather element</strong><p>Choose minimum temperature (MinT), maximum temperature (MaxT), or 12-hour probability of precipitation (PoP12). Each element has its own archived forecasts and verification.</p></div></details></label><div class="segment"><button data-prod="mint" class="active">MinT</button><button data-prod="maxt">MaxT</button><button data-prod="pop" style="flex-basis:100%">PoP12</button></div></div>
+  <div class="field"><label>Verifying / valid date (UTC) <details class="section-help"><summary aria-label="Explain Valid forecast date" title="About Valid forecast date">?</summary><div class="section-help-content"><strong>Valid forecast date</strong><p>Select the day and UTC endpoint being verified. MinT refers to morning lows; MaxT refers to the preceding daytime highs ending at 00Z.</p></div></details></label><select id="date"></select></div>
+  <div class="field"><label>Forecast snapshot <details class="section-help"><summary aria-label="Explain Forecast snapshot and lead" title="About Forecast snapshot and lead">?</summary><div class="section-help-content"><strong>Forecast snapshot and lead</strong><p>Select which archived forecast version to inspect. MinT uses overnight 07–09Z and day-shift 19–21Z publication windows (−3, −15, −27, −39, −51h). The lead is measured from the selection cutoff to the valid time—not when the forecaster edited the grids. Exact archived file times are in the audit and graph hover.</p></div></details></label><div class="snapshot-brief" id="leadIssued">—</div><div class="lead-picker"><button id="leadBack">−</button><input id="lead" type="range" min="12" max="60" step="12" value="12" aria-label="NDFD snapshot lead hours"><button id="leadNext">+</button><strong id="leadValue">−12h</strong></div></div>
+  <div class="field"><label>Geographic sample <details class="section-help"><summary aria-label="Explain Geographic sample" title="About Geographic sample">?</summary><div class="section-help-content"><strong>Geographic sample</strong><p>Choose which gridded sample locations contribute to the plotted and summarized statistics: land, marine, or both. No forecast data are changed.</p></div></details></label><div class="segment"><button data-scope="land" class="active">Land</button><button data-scope="marine">Marine</button><button data-scope="both">Both</button></div></div>
+  <div class="field"><label>Map mode <details class="section-help"><summary aria-label="Explain Map mode" title="About Map mode">?</summary><div class="section-help-content"><strong>Map mode</strong><p>Forecast displays the selected archived guidance. Forecast − Analysis shows forecast error (positive = too warm for temperature). Analysis only displays the selected URMA/RTMA verifying field.</p></div></details></label><div class="segment"><button data-mapmode="forecast" class="active">Forecast</button><button data-mapmode="error">Forecast − Analysis</button><button data-mapmode="analysis">Analysis only</button></div></div>
 </div>
 <div id="dateStrip" class="date-strip" aria-label="Choose valid date"></div>
 <div class="snapshot-info" id="snapshotInfo" aria-live="polite">Select a historical valid date and snapshot lead to inspect its original forecast issuance.</div>
-<div class="panel sources"><b style="font-size:10px;color:#afdaf1;margin-right:5px">FORECAST GUIDANCE</b>
+<div class="panel sources"><b style="font-size:10px;color:#afdaf1;margin-right:5px">FORECAST GUIDANCE <details class="section-help"><summary aria-label="Explain Forecast guidance" title="About Forecast guidance">?</summary><div class="section-help-content"><strong>Forecast guidance</strong><p>Choose official NDFD, deterministic NBM, or NBM percentile guidance. The forecast map changes to the selected source while the evolution graph compares available sources.</p></div></details></b>
 <button data-source="ndfd" class="active">Official NDFD</button>
 <button data-source="det">NBM Deterministic</button>
 <button data-source="10">NBM P10</button><button data-source="25">NBM P25</button>
 <button data-source="50">NBM P50</button><button data-source="75">NBM P75</button>
 <button data-source="90">NBM P90</button>
 </div>
-<div class="panel sources analysis-sources"><b style="font-size:10px;color:#afdaf1;margin-right:5px">ANALYSIS REFERENCE</b>
+<div class="panel sources analysis-sources"><b style="font-size:10px;color:#afdaf1;margin-right:5px">ANALYSIS REFERENCE <details class="section-help"><summary aria-label="Explain Verifying analysis" title="About Verifying analysis">?</summary><div class="section-help-content"><strong>Verifying analysis</strong><p>URMA and RTMA are gridded temperature analyses used to estimate what occurred. The selection controls the error map, statistics and rankings when matching analysis data are available.</p></div></details></b>
 <button data-analysis="analysis" class="active">URMA</button><button data-analysis="rtma">RTMA</button>
 <span id="comparisonText">Forecast minus selected URMA/RTMA operational extreme</span></div>
 <div id="alert" role="status"></div>
 <div class="body">
 <section class="panel visual">
- <div class="top"><div><h2 id="mapTitle">Temperature Grid</h2><div class="meta" id="mapMeta"></div></div>
+ <div class="top"><div><h2><span id="mapTitle">Temperature Grid</span> <details class="section-help"><summary aria-label="Explain Map / temperature grid" title="About Map / temperature grid">?</summary><div class="section-help-content"><strong>Map / temperature grid</strong><p>Displays the chosen forecast, verifying analysis, or gridpoint forecast error. Boundary and city overlays are optional. Hover for a location value; drag and zoom to inspect the map.</p></div></details></h2><div class="meta" id="mapMeta"></div></div>
  <div class="checks"><label><input type="checkbox" id="stateCheck" checked>States</label>
  <label><input type="checkbox" id="countyCheck" checked>Counties</label>
  <label><input type="checkbox" id="cwaCheck" checked>MOB CWA</label><label><input type="checkbox" id="cityCheck" checked>City temperatures</label></div></div>
@@ -146,7 +157,7 @@ select{width:100%;max-width:100%}
  </details>
 </section>
 <section class="panel visual">
- <div class="top"><div><h2 id="graphTitle">Forecast Evolution</h2><div class="meta">All guidance shares the selected operational verifying extreme; QMD forecast windows remain 18h</div></div></div>
+ <div class="top"><div><h2><span id="graphTitle">Forecast Evolution</span> <details class="section-help"><summary aria-label="Explain Forecast evolution graph" title="About Forecast evolution graph">?</summary><div class="section-help-content"><strong>Forecast evolution graph</strong><p>Shows how archived guidance changed across forecast leads for one valid date, or across several dates for a fixed lead. Switch Mean, MAE and Bias; hover on a point for its source, lead and timestamp.</p></div></details></h2><div class="meta">All guidance shares the selected operational verifying extreme; QMD forecast windows remain 18h</div></div></div>
  <div class="graph-options">
  <div class="segment"><button data-chartmode="lead" class="active">Single date · Multiple leads</button><button data-chartmode="daily">Multiple dates · Fixed lead</button></div>
  <div class="segment"><button data-metric="mean" class="active">Mean °F</button><button data-metric="mae">MAE °F</button><button data-metric="bias">Bias °F</button><button data-metric="brier" style="display:none">Brier score</button></div>
@@ -165,12 +176,12 @@ select{width:100%;max-width:100%}
 </div>
 </div>
  <div class="map-and-ranks"><div class="surface"><canvas id="graphCanvas"></canvas><div id="graphTooltip"></div></div>
-<aside class="ranking-sidebar"><b id="rankingTitle">Forecast performance ranking</b><div id="rankings" class="rankings"></div>
+<aside class="ranking-sidebar"><b id="rankingTitle">Forecast performance ranking</b> <details class="section-help"><summary aria-label="Explain Guidance ranking" title="About Guidance ranking">?</summary><div class="section-help-content"><strong>Guidance ranking</strong><p>Ranks the displayed guidance sources by mean absolute error (MAE) against the selected reference. Lower MAE is better. Hover to highlight a line or click to lock a guidance source; unavailable verification is not ranked.</p></div></details><div id="rankings" class="rankings"></div>
 <div class="rank-warning" id="rankWarning">Comparisons require matching analysis data.</div></aside></div>
  <div class="legend"><span><b style="color:#fff">White dashed = selected URMA/RTMA operational analysis</b> · <b style="color:#85ebff">Cyan dashed = native 18h QMD reference</b> · Toggle each above · Line colors = MAE performance · NDFD glows</span><span id="graphHint">Actual values only</span></div><div class="score-key"><span><i style="background:#36dc7a"></i>0°F MAE</span><span><i style="background:#f4d94c"></i>5°F MAE</span><span><i style="background:#ff6363"></i>10°F+ MAE</span><span>Gray = unverified</span></div></section>
 </div>
 <div class="below">
- <div class="panel"><h2>Selected Layer • Spatial Statistics</h2>
+ <div class="panel"><h2>Selected Layer • Spatial Statistics <details class="section-help"><summary aria-label="Explain Spatial statistics" title="About Spatial statistics">?</summary><div class="section-help-content"><strong>Spatial statistics</strong><p>Summarizes the selected gridded layer across the geographic sample. MAE is average absolute forecast error; Bias is signed error (positive means forecast too warm). Missing reference data are shown as unavailable.</p></div></details></h2>
  <div class="metrics">
  <div class="metric"><small>AREA MEAN</small><strong id="mean">—</strong></div>
  <div class="metric"><small>AREA MIN</small><strong id="min">—</strong></div>
@@ -181,7 +192,7 @@ select{width:100%;max-width:100%}
  <div class="metric"><small>ANALYSIS AVAILABLE</small><strong id="truth">—</strong></div>
  <div class="metric"><small>GRIB PERIOD</small><strong id="period">—</strong></div>
  </div>
- <div class="panel" id="popComparison" style="display:none;margin-top:10px"><h2>PoP12 • Brier score against URMA</h2><div class="note" id="popComparisonSummary"></div><div id="popLeadScores"></div></div>
+ <div class="panel" id="popComparison" style="display:none;margin-top:10px"><h2>PoP12 • Brier score against URMA <details class="section-help"><summary aria-label="Explain PoP12 verification" title="About PoP12 verification">?</summary><div class="section-help-content"><strong>PoP12 verification</strong><p>Compares 12-hour forecast rain probabilities with observed precipitation of at least 0.01 inch using URMA QPE. Brier score measures probabilistic forecast error; lower is better.</p></div></details></h2><div class="note" id="popComparisonSummary"></div><div id="popLeadScores"></div></div>
  <div class="metrics" id="popMetrics" style="display:none;margin-top:10px">
  <div class="metric"><small>BRIER SCORE ↓</small><strong id="brier">—</strong></div>
  <div class="metric"><small>POD (≥50% PoP)</small><strong id="pod">—</strong></div>
@@ -191,13 +202,13 @@ select{width:100%;max-width:100%}
  <div class="metric"><small>FALSE ALARMS</small><strong id="falseAlarms">—</strong></div>
  </div>
  <div id="analysisCompare" style="margin-top:12px">
- <h2>Operational MinT/MaxT verification · URMA vs RTMA</h2>
+ <h2>Operational MinT/MaxT verification · URMA vs RTMA <details class="section-help"><summary aria-label="Explain URMA vs RTMA comparison" title="About URMA vs RTMA comparison">?</summary><div class="section-help-content"><strong>URMA vs RTMA comparison</strong><p>Compare forecast guidance errors using URMA versus RTMA verifying temperatures. Different analyses can give slightly different MAE and bias. These are observational analysis references, not NBM forecast products.</p></div></details></h2>
  <div class="spot-explain" id="verificationWindowNote">All guidance is compared against the selected operational verifying extrema.</div>
  <div class="spot-table-wrap"><table id="analysisCompareTable" class="comparison-table">
  <thead><tr><th>Guidance</th><th>URMA MAE</th><th>RTMA MAE</th><th>URMA Bias</th><th>RTMA Bias</th></tr></thead>
  <tbody></tbody></table></div>
  </div></div>
- <div class="panel"><h2>Source provenance and forecast-period safeguards</h2>
+ <div class="panel"><h2>Source provenance and forecast-period safeguards <details class="section-help"><summary aria-label="Explain Source provenance" title="About Source provenance">?</summary><div class="section-help-content"><strong>Source provenance</strong><p>Shows archived GRIB validity, forecast source and analysis matching checks. The viewer does not invent missing data or silently treat NBM percentile 18-hour extrema as directly equivalent to operational temperature periods.</p></div></details></h2>
  <div class="note" id="details">Data loading. Nominal -12/-24/-36/-48/-60h tracks NDFD 00Z/12Z snapshots and their preceding 13Z/01Z NBM guidance. The actual model forecast age is recorded separately. No missing percentile or observation is estimated.</div>
  </div>
 </div>
@@ -1121,6 +1132,15 @@ function populateStats(){
   'When operational analysis is available, all forecasts use the same verifying extrema; 18h QMD remains exploratory. Until then native-period 12h/18h verification is used and labeled temporary.'
  ].filter(Boolean).join('  •  ');
 }
+// Keep the small help explanations unobtrusive and mutually exclusive.
+document.addEventListener('toggle',e=>{
+ if(e.target?.matches?.('.section-help')&&e.target.open)
+  document.querySelectorAll('.section-help[open]').forEach(el=>{if(el!==e.target)el.open=false});
+},true);
+document.addEventListener('click',e=>{
+ if(!e.target.closest('.section-help'))
+  document.querySelectorAll('.section-help[open]').forEach(el=>el.open=false);
+});
 function update(){
  const options=leadsFor();
  if(!options.includes(S.lead))S.lead=options[0]||12;
@@ -1170,12 +1190,11 @@ function update(){
    S.product==='mint'&&S.lead===51?' · Earlier overnight forecast (09Z)':'');
  const chartStamp=ndfdArchiveTiming(currentSlot(),S.date);
  $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?
-  (currentSlot().shiftLabel||'NDFD snapshot')+' · cutoff '+
-  UTC(currentSlot().ndfdReferenceUtc).slice(0,16)+
-  (chartStamp?' · WMO file '+UTC(chartStamp.archivedStamp).slice(0,16)+
-  ' (actual age '+chartStamp.actualLeadHours.toFixed(2)+'h'+
-  (chartStamp.stale?', OLDER THAN SELECTED CUTOFF':'')+')':' · no matching WMO file'):
-  'snapshot cutoff';
+  (S.product==='mint'?
+   ([3,27,51].includes(S.lead)?'Overnight shift · 09Z cutoff':'Day shift · 21Z cutoff'):
+   'Cutoff '+UTC(currentSlot().ndfdReferenceUtc).slice(11,16))+
+  (chartStamp?.stale?' · Older archive used':''):
+  'No archived cutoff';
  document.querySelectorAll('#dateStrip [data-date]').forEach(b=>b.classList.toggle('active',b.dataset.date===S.date));
  $('showAnalysis12').checked=S.showAnalysis12;$('showAnalysis18').checked=S.showAnalysis18;
  const layer=selectedLayer(),slot=currentSlot(),truth=analysisFor(currentRecord(),S.source);
