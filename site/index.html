@@ -1179,6 +1179,11 @@ function update(){
  $('showAnalysis12').checked=S.showAnalysis12;$('showAnalysis18').checked=S.showAnalysis18;
  const layer=selectedLayer(),slot=currentSlot(),truth=analysisFor(currentRecord(),S.source);
  let errors=[];
+ if(S.product==='mint'&&slot?.ndfd?.meta?.insideShiftPublicationWindow===false){
+  errors.push('SHIFT PUBLISH QC: Selected NDFD WMO grid predates the expected '+
+    (slot.shiftLabel||'shift')+' window. The archived grid may not contain that shift’s forecast edits. WMO file: '+
+    UTC(slot.ndfd.meta.issuedUtc)+'.');
+ }
  if(pop&&!S.popHistory)errors.push('PoP12 archive has not been published yet. The new PoP12 build may still be running.');
  if(!pop&&!S.history)errors.push('Historical forecast archive not published yet; currently displaying forward guidance where available.');
  if(!layer&&S.mapmode!=='analysis')errors.push(sourceName()+' is not available for this valid date and selected lead. No synthetic values are plotted.');
