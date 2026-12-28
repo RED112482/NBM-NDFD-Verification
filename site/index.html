@@ -220,9 +220,9 @@ function leadsFor(product=S.product){
  if(first?.leads){const actual=Object.keys(first.leads).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   if(actual.length)return actual;
  }
- return product==='mint'?[3,6,15,27,39,51]:[12,24,36,48,60];
+ return product==='mint'?[3,15,27,39,51]:[12,24,36,48,60];
 }
-function leadGraphOrder(){return leadsFor().slice().reverse()}
+function leadGraphOrder(){return S.product==='mint'?leadsFor():leadsFor().slice().reverse()}
 function ndfdArchiveTiming(slot,validUtc){
  const issued=slot?.ndfd?.meta?.issuedUtc,cutoff=slot?.ndfdReferenceUtc;
  if(!issued||!cutoff||!validUtc)return null;
@@ -1163,10 +1163,11 @@ function update(){
  active('chartmode',S.chartmode);active('metric',S.metric);active('mapmode',S.mapmode);
  $('lead').value=String(leadsFor().indexOf(S.lead));
  $('leadValue').textContent='−'+S.lead+'h'+
-  (S.product==='mint'&&S.lead===3?' · Overnight publish (09Z cutoff)':
-   S.product==='mint'&&S.lead===6?' · Midnight QC (06Z cutoff)':
-   S.product==='mint'&&[15,39].includes(S.lead)?' · Day-shift publish (21Z cutoff)':
-   S.product==='mint'&&[27,51].includes(S.lead)?' · Earlier overnight publish (09Z cutoff)':'');
+  (S.product==='mint'&&S.lead===3?' · Latest overnight forecast (09Z)':
+   S.product==='mint'&&S.lead===15?' · Previous day-shift forecast (21Z)':
+   S.product==='mint'&&S.lead===27?' · Previous overnight forecast (09Z)':
+   S.product==='mint'&&S.lead===39?' · Earlier day-shift forecast (21Z)':
+   S.product==='mint'&&S.lead===51?' · Earlier overnight forecast (09Z)':'');
  const chartStamp=ndfdArchiveTiming(currentSlot(),S.date);
  $('leadIssued').textContent=currentSlot()?.ndfdReferenceUtc?
   (currentSlot().shiftLabel||'NDFD snapshot')+' · cutoff '+
@@ -1268,8 +1269,15 @@ gc.addEventListener('pointermove',e=>{
  const sourceTimeLabel=q.src==='ndfd'?'NDFD WMO file stamp (not exact publish time)':
   q.src==='det'?'NBM initialization':'QMD initialization';
  const archivedTiming=ndfdArchiveTiming(clickedSlot,q.date);
+ const shiftDetail=S.product==='mint'?({
+   3:'Latest overnight forecast · 07–09Z publication',
+   15:'Previous day-shift forecast · 19–21Z publication',
+   27:'Previous overnight forecast · 07–09Z publication',
+   39:'Earlier day-shift forecast · 19–21Z publication',
+   51:'Earlier overnight forecast · 07–09Z publication'
+  }[q.lead]||''):'';
  const timing=clickedSlot?.ndfdReferenceUtc?
-  ' | '+(clickedSlot.shiftLabel||'Snapshot cutoff')+
+  ' | '+(shiftDetail||clickedSlot.shiftLabel||'Snapshot cutoff')+
   ' | cutoff '+UTC(clickedSlot.ndfdReferenceUtc)+
   (!q.analysis&&actualSourceTime?' | '+sourceTimeLabel+' '+UTC(actualSourceTime):'')+
   (!q.analysis&&q.src==='ndfd'&&archivedTiming?
