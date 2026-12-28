@@ -55,3 +55,36 @@ for day in ('20261227','20261115'):
          x[3].get('ndfdReferenceWindowMismatch')) for x in selected],flush=True)
  assert selected, 'Valid 05:46Z NDFD MinT was incorrectly rejected'
  assert selected[0][3].get('ndfdReferenceWindowMismatch')
+
+# Spatially compare the actual successive published same-morning grids.
+# Results are real decoded NOAA values, not manipulated temperatures.
+from build_history import grid_values
+spots=[
+ {"name":"KMOB","lat":30.691417,"lon":-88.242833},
+ {"name":"Evergreen","lat":31.4335,"lon":-86.9569},
+ {"name":"Butler","lat":32.0896,"lon":-88.2217},
+ {"name":"Pensacola","lat":30.4213,"lon":-87.2169},
+]
+for day in ("20261227","20261115"):
+ valid=datetime.strptime(day+"1200","%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+ previous=(valid-timedelta(days=1)).strftime("%Y%m%d")
+ stamp_list=[previous+"2346",day+"0546",day+"0606",day+"0646",day+"0716",day+"0846"]
+ print("PUBLISH_TIMELINE",day,"same-valid MinT 12Z",flush=True)
+ old=None
+ for stamp in stamp_list:
+  key=f"wmo/mint/{stamp[:4]}/{stamp[4:6]}/{stamp[6:8]}/YHUZ98_KWBN_{stamp}"
+  try:raw=s3.get_object(Bucket=NDFD_BUCKET,Key=key)["Body"].read()
+  except Exception as e:
+   print("PUBLISH_MISSING",stamp,repr(e),flush=True);continue
+  selected=decode_grib_file(raw,valid,"tmin")
+  if not selected:
+   print("PUBLISH_REJECTED",stamp,flush=True);continue
+  grid=selected[0]
+  temps=grid_values(grid,spots,max_nearest_distance=.065)
+  fmt={p["name"]:v for p,v in zip(spots,temps)}
+  delta={p["name"]:(round(v-old[i],1) if old is not None and v is not None and old[i] is not None else None) for i,(p,v) in enumerate(zip(spots,temps))}
+  issued=datetime.strptime(stamp,"%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+  print("PUBLISH_GRIDS",stamp,"hours_before_valid",round((valid-issued).total_seconds()/3600,2),
+        "temperatures",fmt,"change_vs_prior",delta,
+        "gribCycle",grid[3].get("dataTime"),flush=True)
+  old=temps
